@@ -61,6 +61,8 @@ struct FsearchDatabaseWork {
         // FSEARCH_DATABASE_WORK_RESCAN_INDEX_FINISHED
         struct {
             FsearchDatabaseIndex *rescan_new_index;
+            // The changes were applied to the existing index (smart rescan): `rescan_new_index` isn't needed
+            gboolean rescan_applied_in_place;
         };
         // FSEARCH_DATABASE_WORK_NOTIFY_ITEMS_REMOVED
         struct {
@@ -414,6 +416,20 @@ fsearch_database_work_rescan_index_get_path(FsearchDatabaseWork *work) {
     g_return_val_if_fail(work, 0);
     g_return_val_if_fail(work->kind == FSEARCH_DATABASE_WORK_RESCAN_INDEX, 0);
     return work->root_path->str;
+}
+
+void
+fsearch_database_work_rescan_index_finished_set_applied_in_place(FsearchDatabaseWork *work, gboolean applied) {
+    g_return_if_fail(work);
+    g_return_if_fail(work->kind == FSEARCH_DATABASE_WORK_RESCAN_INDEX_FINISHED);
+    work->rescan_applied_in_place = applied;
+}
+
+gboolean
+fsearch_database_work_rescan_index_finished_get_applied_in_place(FsearchDatabaseWork *work) {
+    g_return_val_if_fail(work, FALSE);
+    g_return_val_if_fail(work->kind == FSEARCH_DATABASE_WORK_RESCAN_INDEX_FINISHED, FALSE);
+    return work->rescan_applied_in_place;
 }
 
 FsearchDatabaseIndex *

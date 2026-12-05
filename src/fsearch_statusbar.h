@@ -59,3 +59,7 @@ fsearch_statusbar_set_selection(FsearchStatusbar *sb,
                                 uint32_t num_folders_selected,
                                 uint32_t num_files,
                                 uint32_t num_folders);
+
+// Text next to the number of selected files, e.g. the total size and duration of the selection
+void
+fsearch_statusbar_set_selection_totals(FsearchStatusbar *sb, const char *text, const char *tooltip);

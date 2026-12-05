@@ -164,6 +164,29 @@ fsearch_database_index_store_selection_foreach(FsearchDatabaseIndexStore *store,
                                                GHFunc func,
                                                gpointer user_data);
 
+typedef enum {
+    FSEARCH_SMART_RESCAN_DONE,        // the index was updated in place
+    FSEARCH_SMART_RESCAN_UNAVAILABLE, // not possible for this index (not loaded yet, no stored modification times): scan it
+    FSEARCH_SMART_RESCAN_CANCELLED,
+    FSEARCH_SMART_RESCAN_FAILED,      // the folder can't be read or the result isn't believable: the index is left as it is
+} FsearchSmartRescanOutcome;
+
+// Updates the index of the include `path` with only what changed on disk since it was built (see
+// fsearch_database_smart_rescan.h). Doesn't hold the store locked while it reads the file system.
+FsearchSmartRescanOutcome
+fsearch_database_index_store_smart_rescan_index(FsearchDatabaseIndexStore *store,
+                                                const char *path,
+                                                GCancellable *cancellable,
+                                                void (*status_cb)(const char *, gpointer),
+                                                gpointer status_cb_data,
+                                                FsearchDatabaseIndexSmartStats *stats);
+
+void
+fsearch_database_index_store_results_foreach(FsearchDatabaseIndexStore *store,
+                                             uint32_t view_id,
+                                             void (*func)(FsearchDatabaseEntry *entry, gpointer user_data),
+                                             gpointer user_data);
+
 void
 fsearch_database_index_store_add_entries_locked(FsearchDatabaseIndexStore *store,
                                                 DynamicArray *files,

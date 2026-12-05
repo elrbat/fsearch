@@ -212,6 +212,23 @@ fsearch_database_search_view_selection_foreach(FsearchDatabaseSearchView *view, 
 }
 
 void
+fsearch_database_search_view_results_foreach(FsearchDatabaseSearchView *view,
+                                             void (*func)(FsearchDatabaseEntry *entry, gpointer user_data),
+                                             gpointer user_data) {
+    g_return_if_fail(view);
+    g_return_if_fail(func);
+
+    g_autoptr(DynamicArray) folders = fsearch_database_chunked_array_get_joined(view->folder_chunks);
+    g_autoptr(DynamicArray) files = fsearch_database_chunked_array_get_joined(view->file_chunks);
+    for (uint32_t i = 0; i < darray_get_num_items(folders); ++i) {
+        func(darray_get_item(folders, i), user_data);
+    }
+    for (uint32_t i = 0; i < darray_get_num_items(files); ++i) {
+        func(darray_get_item(files, i), user_data);
+    }
+}
+
+void
 fsearch_database_search_view_sort(FsearchDatabaseSearchView *view,
                                   DynamicArray *files_fast_sorted,
                                   DynamicArray *folders_fast_sorted,

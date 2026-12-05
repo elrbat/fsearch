@@ -69,6 +69,12 @@ fsearch_database_search_view_clear_selection(FsearchDatabaseSearchView *view);
 void
 fsearch_database_search_view_selection_foreach(FsearchDatabaseSearchView *view, GHFunc func, gpointer user_data);
 
+// Calls `func` for all results of the view in the current sort order: first the folders, then the files
+void
+fsearch_database_search_view_results_foreach(FsearchDatabaseSearchView *view,
+                                             void (*func)(FsearchDatabaseEntry *entry, gpointer user_data),
+                                             gpointer user_data);
+
 // Getters
 FsearchDatabaseSearchInfo *
 fsearch_database_search_view_get_info(FsearchDatabaseSearchView *view);

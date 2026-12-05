@@ -929,6 +929,235 @@ fsearch_database_index_remove_path_locked(FsearchDatabaseIndex *self, const char
     return false;
 }
 
+// region Smart rescan
+
+bool
+fsearch_database_index_supports_smart_rescan_locked(FsearchDatabaseIndex *self) {
+    g_return_val_if_fail(self, false);
+    // Without the stored modification time every folder would look changed
+    return self->attached && g_atomic_int_get(&self->initialized) != 0
+        && (self->flags & DATABASE_INDEX_PROPERTY_FLAG_MODIFICATION_TIME) && find_root_locked(self) != NULL;
+}
+
+GPtrArray *
+fsearch_database_index_get_smart_folders_locked(FsearchDatabaseIndex *self) {
+    g_return_val_if_fail(self, NULL);
+    if (!self->attached) {
+        return NULL;
+    }
+    g_autoptr(DynamicArray) folders = get_attached_folders_locked(self);
+    GPtrArray *result = g_ptr_array_new_with_free_func((GDestroyNotify)fsearch_smart_folder_free);
+    for (uint32_t i = 0; i < darray_get_num_items(folders); ++i) {
+        FsearchDatabaseEntry *folder = darray_get_item(folders, i);
+        g_autoptr(GString) path = db_entry_get_path_full(folder);
+        g_ptr_array_add(result, fsearch_smart_folder_new(path->str, (int64_t)db_entry_get_mtime(folder)));
+    }
+    return result;
+}
+
+static FsearchDatabaseEntry *
+find_entry_by_path_locked(FsearchDatabaseIndex *self, const char *path, FsearchDatabaseEntryType type) {
+    const char *root_path = fsearch_database_include_get_path(self->include);
+    FsearchDatabaseEntry *dummy = create_dummy_entry_chain(root_path, path, type);
+    if (!dummy) {
+        return NULL;
+    }
+    FsearchDatabaseChunkedArray *chunks = type == DATABASE_ENTRY_TYPE_FOLDER ? store_folders(self) : store_files(self);
+    FsearchDatabaseEntry *entry = fsearch_database_chunked_array_find(chunks, dummy);
+    g_clear_pointer(&dummy, db_entry_free_full);
+    return entry;
+}
+
+static void
+smart_update_folder_mtime_locked(FsearchDatabaseIndex *self, FsearchDatabaseEntry *folder, time_t mtime) {
+    if (db_entry_get_mtime(folder) == mtime) {
+        return;
+    }
+    g_autoptr(DynamicArray) folders = darray_new(1);
+    darray_add_item(folders, folder);
+    notify_entries_removed(self, folders, NULL, DATABASE_INDEX_PROPERTY_FLAG_MODIFICATION_TIME, false);
+    db_entry_set_mtime(folder, mtime);
+    notify_entries_added(self, folders, NULL, DATABASE_INDEX_PROPERTY_FLAG_MODIFICATION_TIME);
+}
+
+// Runs a monitor event for `name` in `parent` without any monitor: the same code which keeps the index up to date
+// while it's monitored (stats the path, scans new folders completely, excludes, keeps all sort orders in sync)
+static void
+smart_run_event_locked(FsearchDatabaseIndex *self,
+                       FsearchDatabaseEntry *parent,
+                       const char *name,
+                       FsearchFolderMonitorEventKind kind,
+                       bool is_dir,
+                       FsearchDatabaseIndexEventStats *stats) {
+    FsearchFolderMonitorEvent *event = fsearch_folder_monitor_event_new(name, NULL, kind, FSEARCH_FOLDER_MONITOR_NONE, is_dir);
+    fsearch_folder_monitor_event_set_watched_entry(event, parent);
+    process_event(self, event, stats);
+    fsearch_folder_monitor_event_free(event);
+}
+
+typedef enum {
+    SMART_ACTION_CREATE,
+    SMART_ACTION_UPDATE_ATTRIBUTES,
+    SMART_ACTION_REPLACE_FILE_BY_FOLDER,
+    SMART_ACTION_REPLACE_FOLDER_BY_FILE,
+} SmartAction;
+
+typedef struct {
+    SmartAction action;
+    const FsearchSmartChild *child;
+} SmartTodo;
+
+// Brings one folder of the index in line with its content on disk
+static void
+smart_apply_folder_locked(FsearchDatabaseIndex *self,
+                          const FsearchSmartDirty *dirty,
+                          int64_t scan_started,
+                          FsearchDatabaseIndexEventStats *stats) {
+    FsearchDatabaseEntry *folder = find_entry_by_path_locked(self, dirty->path, DATABASE_ENTRY_TYPE_FOLDER);
+    if (!folder) {
+        // not in the index (any more): a change of its parent will bring it in if needed
+        return;
+    }
+
+    const uint32_t num_files_before = db_entry_folder_get_num_files(folder);
+    g_autoptr(GHashTable) names_on_disk = g_hash_table_new(g_str_hash, g_str_equal);
+    g_autoptr(GArray) todos = g_array_new(FALSE, FALSE, sizeof(SmartTodo));
+    uint32_t files_found_in_index = 0;
+
+    // 1. Compare every entry of the folder on disk with the index
+    for (guint i = 0; i < dirty->children->len; ++i) {
+        const FsearchSmartChild *child = &g_array_index(dirty->children, FsearchSmartChild, i);
+        g_hash_table_add(names_on_disk, child->name);
+        g_autofree char *child_path = g_build_filename(dirty->path, child->name, NULL);
+
+        if (child->is_dir) {
+            if (find_entry_by_path_locked(self, child_path, DATABASE_ENTRY_TYPE_FOLDER)) {
+                continue; // a known folder: it is read on its own if it changed
+            }
+            const bool was_file = find_entry_by_path_locked(self, child_path, DATABASE_ENTRY_TYPE_FILE) != NULL;
+            g_array_append_val(todos, ((SmartTodo){was_file ? SMART_ACTION_REPLACE_FILE_BY_FOLDER : SMART_ACTION_CREATE, child}));
+        }
+        else {
+            FsearchDatabaseEntry *file = find_entry_by_path_locked(self, child_path, DATABASE_ENTRY_TYPE_FILE);
+            if (!file) {
+                const bool was_folder = find_entry_by_path_locked(self, child_path, DATABASE_ENTRY_TYPE_FOLDER) != NULL;
+                g_array_append_val(todos, ((SmartTodo){was_folder ? SMART_ACTION_REPLACE_FOLDER_BY_FILE : SMART_ACTION_CREATE, child}));
+            }
+            else {
+                files_found_in_index++;
+                if ((int64_t)db_entry_get_size(file) != child->size || (int64_t)db_entry_get_mtime(file) != child->mtime) {
+                    g_array_append_val(todos, ((SmartTodo){SMART_ACTION_UPDATE_ATTRIBUTES, child}));
+                }
+            }
+        }
+    }
+
+    // 2. Files which are in the index but not on disk any more. The index knows how many files the folder has,
+    //    so the entries only have to be listed if some are missing.
+    if (num_files_before > files_found_in_index) {
+        g_autoptr(DynamicArray) subfolders = fsearch_database_chunked_array_get_descendants(store_folders(self), folder, -1);
+        uint32_t num_files_below = db_entry_folder_get_num_files(folder);
+        for (uint32_t i = 0; i < darray_get_num_items(subfolders); ++i) {
+            num_files_below += db_entry_folder_get_num_files(darray_get_item(subfolders, i));
+        }
+        g_autoptr(DynamicArray) files_below = fsearch_database_chunked_array_get_descendants(store_files(self), folder, (int32_t)num_files_below);
+
+        g_autoptr(GPtrArray) vanished = g_ptr_array_new();
+        for (uint32_t i = 0; i < darray_get_num_items(files_below); ++i) {
+            FsearchDatabaseEntry *file = darray_get_item(files_below, i);
+            if (db_entry_get_parent(file) == folder && !g_hash_table_contains(names_on_disk, db_entry_get_name_raw(file))) {
+                g_ptr_array_add(vanished, file);
+            }
+        }
+        for (guint i = 0; i < vanished->len; ++i) {
+            remove_and_free_file_entry_locked(self, g_ptr_array_index(vanished, i), stats);
+        }
+    }
+
+    // 3. Everything which is new or different
+    for (guint i = 0; i < todos->len; ++i) {
+        const SmartTodo *todo = &g_array_index(todos, SmartTodo, i);
+        g_autofree char *child_path = g_build_filename(dirty->path, todo->child->name, NULL);
+        switch (todo->action) {
+        case SMART_ACTION_REPLACE_FILE_BY_FOLDER: {
+            FsearchDatabaseEntry *old = find_entry_by_path_locked(self, child_path, DATABASE_ENTRY_TYPE_FILE);
+            if (old) {
+                remove_and_free_file_entry_locked(self, old, stats);
+            }
+            smart_run_event_locked(self, folder, todo->child->name, FSEARCH_FOLDER_MONITOR_EVENT_CREATE, true, stats);
+            break;
+        }
+        case SMART_ACTION_REPLACE_FOLDER_BY_FILE: {
+            FsearchDatabaseEntry *old = find_entry_by_path_locked(self, child_path, DATABASE_ENTRY_TYPE_FOLDER);
+            if (old) {
+                remove_and_free_folder_entry_locked(self, old, stats);
+            }
+            smart_run_event_locked(self, folder, todo->child->name, FSEARCH_FOLDER_MONITOR_EVENT_CREATE, false, stats);
+            break;
+        }
+        case SMART_ACTION_CREATE:
+            smart_run_event_locked(self, folder, todo->child->name, FSEARCH_FOLDER_MONITOR_EVENT_CREATE, todo->child->is_dir, stats);
+            break;
+        case SMART_ACTION_UPDATE_ATTRIBUTES:
+            smart_run_event_locked(self, folder, todo->child->name, FSEARCH_FOLDER_MONITOR_EVENT_ATTRIB, false, stats);
+            break;
+        }
+    }
+
+    // 4. Remember the new modification time of the folder. A folder which was changed in the last seconds could change
+    //    again within the same second without a new modification time: such a folder is read again the next time.
+    time_t mtime = (time_t)dirty->mtime;
+    if (dirty->mtime >= scan_started - 2) {
+        mtime -= 1;
+    }
+    smart_update_folder_mtime_locked(self, folder, mtime);
+}
+
+bool
+fsearch_database_index_smart_apply_locked(FsearchDatabaseIndex *self,
+                                          const FsearchSmartScanResult *result,
+                                          bool apply_deletions,
+                                          uint32_t first,
+                                          uint32_t last_exclusive,
+                                          int64_t scan_started,
+                                          FsearchDatabaseIndexSmartStats *smart_stats) {
+    g_return_val_if_fail(self, false);
+    g_return_val_if_fail(result, false);
+    if (!self->attached) {
+        return false;
+    }
+
+    FsearchDatabaseIndexEventStats stats = {};
+    uint32_t folders_updated = 0;
+
+    if (apply_deletions) {
+        for (guint i = 0; i < result->deleted_folders->len; ++i) {
+            bool root_removed = false;
+            if (fsearch_database_index_remove_path_locked(self, g_ptr_array_index(result->deleted_folders, i), &root_removed)) {
+                stats.subtrees_removed++;
+            }
+            if (root_removed) {
+                return false;
+            }
+        }
+    }
+
+    for (uint32_t i = first; i < last_exclusive && i < result->dirty_folders->len; ++i) {
+        smart_apply_folder_locked(self, g_ptr_array_index(result->dirty_folders, i), scan_started, &stats);
+        folders_updated++;
+    }
+
+    if (smart_stats) {
+        smart_stats->folders_created += stats.folders_created;
+        smart_stats->files_created += stats.files_created;
+        smart_stats->folders_deleted += stats.folders_deleted + stats.subtrees_removed;
+        smart_stats->files_deleted += stats.files_deleted;
+        smart_stats->attributes_changed += stats.attributes_changed;
+        smart_stats->folders_updated += folders_updated;
+    }
+    return true;
+}
+
 // endregion
 
 static void

@@ -24,6 +24,12 @@ fsearch_database_queue_work(FsearchDatabase *self, FsearchDatabaseWork *work);
 void
 fsearch_database_cancel_scan(FsearchDatabase *self);
 
+// Updates the index. A normal update (`full` false) only reads the folders which changed since the index was
+// built (smart rescan); a full update scans everything again, which also finds files which were changed in
+// place and is the way to rebuild the index completely.
+void
+fsearch_database_queue_update(FsearchDatabase *self, bool full);
+
 FsearchResult
 fsearch_database_try_get_search_info(FsearchDatabase *self, uint32_t view_id, FsearchDatabaseSearchInfo **info_out);
 
@@ -38,6 +44,13 @@ fsearch_database_selection_foreach(FsearchDatabase *self,
                                    uint32_t view_id,
                                    FsearchDatabaseForeachFunc func,
                                    gpointer user_data);
+
+// Calls `func` for every result of the search view (folders first, then files, in the current sort order)
+void
+fsearch_database_results_foreach(FsearchDatabase *self,
+                                 uint32_t view_id,
+                                 FsearchDatabaseForeachFunc func,
+                                 gpointer user_data);
 
 FsearchResult
 fsearch_database_try_get_item_info(FsearchDatabase *self,

@@ -265,9 +265,15 @@ action_update_database_activated(GSimpleAction *action, GVariant *parameter, gpo
     FsearchApplication *self = FSEARCH_APPLICATION_DEFAULT;
 
     fsearch_database_cancel_scan(self->db);
+    fsearch_database_queue_update(self->db, false);
+}
 
-    g_autoptr(FsearchDatabaseWork) work = fsearch_database_work_new_rescan();
-    fsearch_database_queue_work(self->db, work);
+static void
+action_update_database_full_activated(GSimpleAction *action, GVariant *parameter, gpointer user_data) {
+    FsearchApplication *self = FSEARCH_APPLICATION_DEFAULT;
+
+    fsearch_database_cancel_scan(self->db);
+    fsearch_database_queue_update(self->db, true);
 }
 
 static void
@@ -498,12 +504,14 @@ fsearch_application_startup(GApplication *app) {
     set_accel_for_action(app, "win.toggle_focus", "Tab");
     set_accel_for_action(app, "win.focus_search", "<control>f");
     set_accel_for_action(app, "win.toggle_filter_panel", "<control><shift>f");
+    set_accel_for_action(app, "win.export_results", "<control>e");
     set_accel_for_action(app, "app.new_window(false)", "<control>n");
     set_accel_for_action(app, "win.select_all", "<control>a");
     set_accel_for_action(app, "win.match_case", "<control>i");
     set_accel_for_action(app, "win.search_mode", "<control>r");
     set_accel_for_action(app, "win.search_in_path", "<control>u");
     set_accel_for_action(app, "app.update_database", "<control><shift>r");
+    set_accel_for_action(app, "app.update_database_full", "<control><alt><shift>r");
     set_accel_for_action(app, "app.preferences(uint32 0)", "<control>p");
     set_accel_for_action(app, "win.close_window", "<control>w");
     set_accel_for_action(app, "app.help", "F1");
@@ -520,6 +528,7 @@ static GActionEntry fsearch_app_entries[] = {
     {"bug_report", action_bug_report_activated, NULL, NULL, NULL},
     {"forum", action_forum_activated, NULL, NULL, NULL},
     {"update_database", action_update_database_activated, NULL, NULL, NULL},
+    {"update_database_full", action_update_database_full_activated, NULL, NULL, NULL},
     {"cancel_update_database", action_cancel_update_database_activated, NULL, NULL, NULL},
     {"preferences", action_preferences_activated, "u", NULL, NULL},
     {"quit", action_quit_activated, NULL, NULL, NULL}};

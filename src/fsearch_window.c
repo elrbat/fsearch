@@ -27,6 +27,7 @@
 #include "fsearch_database_info.h"
 #include "fsearch_database_search_info.h"
 #include "fsearch_filter_panel.h"
+#include "fsearch_media_info.h"
 #include "fsearch_filter_panel_query.h"
 #include "fsearch_smart_match.h"
 #include "fsearch_list_view.h"
@@ -489,6 +490,71 @@ show_overlay(FsearchApplicationWindow *win, FsearchOverlay overlay) {
     }
 }
 
+typedef struct {
+    uint64_t size;
+    int64_t duration_ms;
+    uint32_t videos;
+    uint32_t videos_without_info;
+    bool count_durations;
+} SelectionTotals;
+
+static void
+add_to_selection_totals(FsearchDatabaseEntry *entry, gpointer user_data) {
+    SelectionTotals *totals = user_data;
+    if (db_entry_is_folder(entry)) {
+        return;
+    }
+    totals->size += (uint64_t)MAX(0, (int64_t)db_entry_get_size(entry));
+
+    if (!totals->count_durations || !fsearch_media_info_is_video_extension(db_entry_get_extension(entry))) {
+        return;
+    }
+    totals->videos++;
+    FsearchMediaInfo info;
+    if (db_entry_get_cached_media_info(entry, &info) && info.duration_ms >= 0) {
+        totals->duration_ms += info.duration_ms;
+    }
+    else {
+        totals->videos_without_info++;
+    }
+}
+
+// Total size (and duration of the videos) of the selected files, shown in the status bar
+static void
+update_selection_totals(FsearchApplicationWindow *win) {
+    FsearchStatusbar *statusbar = FSEARCH_STATUSBAR(win->statusbar);
+    if (win->num_files_selected == 0) {
+        fsearch_statusbar_set_selection_totals(statusbar, NULL, NULL);
+        return;
+    }
+
+    // Looking up the duration of every selected video takes time: only do it for selections of a sensible size
+    SelectionTotals totals = {.count_durations = win->num_files_selected <= 5000};
+    fsearch_application_window_selection_for_each(win, add_to_selection_totals, &totals);
+
+    g_autofree char *size = g_format_size(totals.size);
+    g_autofree char *text = NULL;
+    g_autofree char *tooltip = NULL;
+    if (totals.videos > 0) {
+        g_autofree char *duration = fsearch_media_info_format_duration(totals.duration_ms);
+        text = g_strdup_printf("%s · %s", size, duration);
+        if (totals.videos_without_info > 0) {
+            tooltip = g_strdup_printf(_("Total size and duration of the selected files. %u of %u videos haven't been analyzed yet "
+                                        "and aren't part of the duration."),
+                                      totals.videos_without_info,
+                                      totals.videos);
+        }
+        else {
+            tooltip = g_strdup(_("Total size and duration of the selected files"));
+        }
+    }
+    else {
+        text = g_strdup(size);
+        tooltip = g_strdup(_("Total size of the selected files"));
+    }
+    fsearch_statusbar_set_selection_totals(statusbar, text, tooltip);
+}
+
 static void
 apply_search_info(FsearchApplicationWindow *win, FsearchDatabaseSearchInfo *info, bool reset_view) {
     if (!info) {
@@ -523,6 +589,7 @@ apply_search_info(FsearchApplicationWindow *win, FsearchDatabaseSearchInfo *info
                                     win->num_folders_selected,
                                     num_files,
                                     num_folders);
+    update_selection_totals(win);
 
     fsearch_result_view_row_cache_reset(win->result_view);
 
@@ -1711,6 +1778,14 @@ fsearch_application_window_selection_for_each(FsearchApplicationWindow *self,
 
     const guint win_id = gtk_application_window_get_id(GTK_APPLICATION_WINDOW(self));
     fsearch_database_selection_foreach(self->db, win_id, func, user_data);
+}
+
+void
+fsearch_application_window_results_foreach(FsearchApplicationWindow *self, FsearchDatabaseForeachFunc func, gpointer user_data) {
+    g_assert(FSEARCH_IS_APPLICATION_WINDOW(self));
+
+    const guint win_id = gtk_application_window_get_id(GTK_APPLICATION_WINDOW(self));
+    fsearch_database_results_foreach(self->db, win_id, func, user_data);
 }
 
 FsearchDatabaseEntryInfo *

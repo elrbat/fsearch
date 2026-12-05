@@ -128,11 +128,11 @@ static const FsearchKeyData INTERFACE_SECTION[] = {
     CONF_BOOL(show_extension_column, true),
     CONF_BOOL(show_path_length_column, false),
     CONF_BOOL(smart_matching, true),
-    CONF_BOOL(show_duration_column, false),
-    CONF_BOOL(show_resolution_column, false),
+    CONF_BOOL(show_duration_column, true),
+    CONF_BOOL(show_resolution_column, true),
     CONF_BOOL(show_video_codec_column, false),
-    CONF_BOOL(show_bitrate_column, false),
-    CONF_BOOL(show_fps_column, false),
+    CONF_BOOL(show_bitrate_column, true),
+    CONF_BOOL(show_fps_column, true),
     CONF_BOOL(show_size_column, true),
     CONF_BOOL(show_modified_column, true),
     CONF_BOOL(sort_ascending, true),
@@ -647,11 +647,11 @@ config_load(FsearchConfig *config) {
             config->show_type_column = false;
             config->show_extension_column = true;
             config->show_path_length_column = false;
-            config->show_duration_column = false;
-            config->show_resolution_column = false;
+            config->show_duration_column = true;
+            config->show_resolution_column = true;
             config->show_video_codec_column = false;
-            config->show_bitrate_column = false;
-            config->show_fps_column = false;
+            config->show_bitrate_column = true;
+            config->show_fps_column = true;
             config->show_size_column = true;
             config->show_modified_column = true;
         }

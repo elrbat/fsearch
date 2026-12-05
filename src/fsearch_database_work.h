@@ -56,6 +56,13 @@ fsearch_database_work_rescan_index_get_path(FsearchDatabaseWork *work);
 FsearchDatabaseIndex *
 fsearch_database_work_rescan_index_finished_get_index(FsearchDatabaseWork *work);
 
+// Set by the thread which did the rescan if it updated the existing index in place (smart rescan)
+void
+fsearch_database_work_rescan_index_finished_set_applied_in_place(FsearchDatabaseWork *work, gboolean applied);
+
+gboolean
+fsearch_database_work_rescan_index_finished_get_applied_in_place(FsearchDatabaseWork *work);
+
 DynamicArray *
 fsearch_database_work_notify_items_removed_get_item_paths(FsearchDatabaseWork *work);
 

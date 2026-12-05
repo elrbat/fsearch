@@ -31,6 +31,7 @@ struct _FsearchStatusbar {
     GtkWidget *statusbar_search_mode_revealer;
     GtkWidget *statusbar_selection_num_files_label;
     GtkWidget *statusbar_selection_num_folders_label;
+    GtkWidget *statusbar_selection_totals_label;
     GtkWidget *statusbar_selection_revealer;
     GtkWidget *statusbar_smart_case_revealer;
     GtkWidget *statusbar_smart_path_revealer;
@@ -159,6 +160,13 @@ fsearch_statusbar_set_selection(FsearchStatusbar *sb,
         snprintf(text, sizeof(text), "%'d/%'d", num_files_selected, num_files);
         gtk_label_set_text(GTK_LABEL(sb->statusbar_selection_num_files_label), text);
     }
+}
+
+void
+fsearch_statusbar_set_selection_totals(FsearchStatusbar *sb, const char *text, const char *tooltip) {
+    gtk_label_set_text(GTK_LABEL(sb->statusbar_selection_totals_label), text ? text : "");
+    gtk_widget_set_tooltip_text(sb->statusbar_selection_totals_label, tooltip);
+    gtk_widget_set_visible(sb->statusbar_selection_totals_label, text && text[0] != '\0');
 }
 
 static void
@@ -353,6 +361,7 @@ fsearch_statusbar_class_init(FsearchStatusbarClass *klass) {
     gtk_widget_class_bind_template_child(widget_class, FsearchStatusbar, statusbar_search_mode_revealer);
     gtk_widget_class_bind_template_child(widget_class, FsearchStatusbar, statusbar_selection_num_files_label);
     gtk_widget_class_bind_template_child(widget_class, FsearchStatusbar, statusbar_selection_num_folders_label);
+    gtk_widget_class_bind_template_child(widget_class, FsearchStatusbar, statusbar_selection_totals_label);
     gtk_widget_class_bind_template_child(widget_class, FsearchStatusbar, statusbar_selection_revealer);
     gtk_widget_class_bind_template_child(widget_class, FsearchStatusbar, statusbar_smart_case_revealer);
     gtk_widget_class_bind_template_child(widget_class, FsearchStatusbar, statusbar_smart_path_revealer);

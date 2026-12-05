@@ -4,6 +4,7 @@
 #include "fsearch_database_exclude_manager.h"
 #include "fsearch_database_include.h"
 #include "fsearch_database_index_properties.h"
+#include "fsearch_database_smart_rescan.h"
 
 #include <gio/gio.h>
 #include <glib-object.h>
@@ -77,5 +78,42 @@ fsearch_database_index_has_pending_events(FsearchDatabaseIndex *self);
 // Store must be locked
 bool
 fsearch_database_index_remove_path_locked(FsearchDatabaseIndex *self, const char *path, bool *root_removed);
+
+bool
+fsearch_database_index_get_one_file_system(FsearchDatabaseIndex *self);
+
+// ---- Smart rescan, see fsearch_database_smart_rescan.h ------------------------------------------------------
+
+typedef struct {
+    uint32_t folders_created; // folders which are new (including everything in them)
+    uint32_t files_created;
+    uint32_t folders_deleted;
+    uint32_t files_deleted;
+    uint32_t attributes_changed;
+    uint32_t folders_updated; // folders which were read again
+} FsearchDatabaseIndexSmartStats;
+
+// True if the index has what a smart rescan needs: it's part of a store and the modification time of its
+// entries is known. Store must be locked.
+bool
+fsearch_database_index_supports_smart_rescan_locked(FsearchDatabaseIndex *self);
+
+// All folders of the index with the modification time stored in the index (FsearchSmartFolder *, root first),
+// the input of fsearch_smart_scan(). Store must be locked.
+GPtrArray *
+fsearch_database_index_get_smart_folders_locked(FsearchDatabaseIndex *self);
+
+// Applies the result of fsearch_smart_scan() to the index: the removal of deleted folders (if `apply_deletions`)
+// and the changes found in the folders `first` to `last_exclusive` of result->dirty_folders. Can be called several
+// times for slices of the result, so that the store doesn't have to stay locked for the whole time.
+// `scan_started` is the time (unix seconds) the scan began at. Store must be locked.
+bool
+fsearch_database_index_smart_apply_locked(FsearchDatabaseIndex *self,
+                                          const FsearchSmartScanResult *result,
+                                          bool apply_deletions,
+                                          uint32_t first,
+                                          uint32_t last_exclusive,
+                                          int64_t scan_started,
+                                          FsearchDatabaseIndexSmartStats *stats);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(FsearchDatabaseIndex, fsearch_database_index_unref)

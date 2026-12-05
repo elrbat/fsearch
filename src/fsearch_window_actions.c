@@ -25,6 +25,7 @@
 #include "fsearch_database.h"
 #include "fsearch_database_entry.h"
 #include "fsearch_database_work.h"
+#include "fsearch_export.h"
 #include "fsearch_file_utils.h"
 #include "fsearch_list_view.h"
 #include "fsearch_preview.h"
@@ -800,6 +801,85 @@ fsearch_window_action_close_window(GSimpleAction *action, GVariant *variant, gpo
 }
 
 static void
+show_export_message(FsearchApplicationWindow *win, GtkMessageType type, const char *text, const char *details) {
+    GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(win), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, type, GTK_BUTTONS_OK, "%s", text);
+    if (details) {
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", details);
+    }
+    g_signal_connect(dialog, "response", G_CALLBACK(gtk_widget_destroy), NULL);
+    gtk_widget_show(dialog);
+}
+
+static void
+export_results_to_path(FsearchApplicationWindow *win, const char *path) {
+    g_autoptr(GFile) file = g_file_new_for_path(path);
+    g_autoptr(GError) error = NULL;
+    FsearchExportWriter *writer = fsearch_export_writer_new(file, fsearch_export_format_from_filename(path), &error);
+    if (!writer) {
+        show_export_message(win, GTK_MESSAGE_ERROR, _("The results couldn't be exported"), error ? error->message : NULL);
+        return;
+    }
+    fsearch_application_window_results_foreach(win, fsearch_export_writer_add_entry, writer);
+    const uint32_t num_written = fsearch_export_writer_get_num_written(writer);
+    if (!fsearch_export_writer_close(writer, &error)) {
+        show_export_message(win, GTK_MESSAGE_ERROR, _("The results couldn't be exported"), error ? error->message : NULL);
+        return;
+    }
+    g_autofree char *message = g_strdup_printf(g_dngettext(NULL, "Exported %u item", "Exported %u items", num_written), num_written);
+    show_export_message(win, GTK_MESSAGE_INFO, message, path);
+}
+
+static void
+fsearch_window_action_export_results_to(GSimpleAction *action, GVariant *variant, gpointer user_data) {
+    FsearchApplicationWindow *self = user_data;
+    const char *path = g_variant_get_string(variant, NULL);
+    if (path && *path) {
+        export_results_to_path(self, path);
+    }
+}
+
+static void
+fsearch_window_action_export_results(GSimpleAction *action, GVariant *variant, gpointer user_data) {
+    FsearchApplicationWindow *self = user_data;
+
+    GtkWidget *dialog = gtk_file_chooser_dialog_new(_("Export Results"),
+                                                    GTK_WINDOW(self),
+                                                    GTK_FILE_CHOOSER_ACTION_SAVE,
+                                                    _("_Cancel"),
+                                                    GTK_RESPONSE_CANCEL,
+                                                    _("_Save"),
+                                                    GTK_RESPONSE_ACCEPT,
+                                                    NULL);
+    gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog), TRUE);
+    gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), "fsearch-results.csv");
+
+    GtkFileFilter *csv = gtk_file_filter_new();
+    gtk_file_filter_set_name(csv, _("Spreadsheet (*.csv), all properties"));
+    gtk_file_filter_add_pattern(csv, "*.csv");
+    gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog), csv);
+
+    GtkFileFilter *m3u = gtk_file_filter_new();
+    gtk_file_filter_set_name(m3u, _("Playlist (*.m3u8), all files of the results"));
+    gtk_file_filter_add_pattern(m3u, "*.m3u8");
+    gtk_file_filter_add_pattern(m3u, "*.m3u");
+    gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog), m3u);
+
+    if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+        g_autofree char *filename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+        if (filename) {
+            // Without a known extension the choice in the filter list decides
+            g_autofree char *with_extension = NULL;
+            if (!g_str_has_suffix(filename, ".csv") && !g_str_has_suffix(filename, ".m3u8") && !g_str_has_suffix(filename, ".m3u")) {
+                const bool playlist = gtk_file_chooser_get_filter(GTK_FILE_CHOOSER(dialog)) == m3u;
+                with_extension = g_strconcat(filename, playlist ? ".m3u8" : ".csv", NULL);
+            }
+            export_results_to_path(self, with_extension ? with_extension : filename);
+        }
+    }
+    gtk_widget_destroy(dialog);
+}
+
+static void
 fsearch_window_action_toggle_filter_panel(GSimpleAction *action, GVariant *variant, gpointer user_data) {
     FsearchApplicationWindow *self = user_data;
     fsearch_application_window_toggle_filter_panel(self);
@@ -1182,6 +1262,8 @@ action_toggle_state_cb(GSimpleAction *saction, GVariant *parameter, gpointer use
 static GActionEntry FsearchWindowActions[] = {
     {"toggle_app_menu", fsearch_window_action_toggle_app_menu},
     {"toggle_filter_panel", fsearch_window_action_toggle_filter_panel},
+    {"export_results", fsearch_window_action_export_results},
+    {"export_results_to", fsearch_window_action_export_results_to, "s"},
     {"open", fsearch_window_action_open},
     {"open_with", fsearch_window_action_open_with, "s"},
     {"open_with_other", fsearch_window_action_open_with_other, "s"},
@@ -1239,6 +1321,8 @@ fsearch_window_actions_update(FsearchApplicationWindow *self) {
 
     action_set_enabled(group, "toggle_app_menu", TRUE);
     action_set_enabled(group, "toggle_filter_panel", TRUE);
+    action_set_enabled(group, "export_results", TRUE);
+    action_set_enabled(group, "export_results_to", TRUE);
     action_set_enabled(group, "close_window", TRUE);
     action_set_enabled(group, "select_all", num_rows >= 1 ? TRUE : FALSE);
     action_set_enabled(group, "deselect_all", num_rows_selected);

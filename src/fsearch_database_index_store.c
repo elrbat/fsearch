@@ -1409,3 +1409,114 @@ fsearch_database_index_store_selection_foreach(FsearchDatabaseIndexStore *store,
     }
     fsearch_database_search_view_selection_foreach(view, func, user_data);
 }
+
+void
+fsearch_database_index_store_results_foreach(FsearchDatabaseIndexStore *store,
+                                             uint32_t view_id,
+                                             void (*func)(FsearchDatabaseEntry *entry, gpointer user_data),
+                                             gpointer user_data) {
+    g_return_if_fail(store);
+    g_return_if_fail(store->search_results);
+
+    FsearchDatabaseSearchView *view = fsearch_database_index_store_get_search_view(store, view_id);
+    if (!view) {
+        return;
+    }
+    fsearch_database_search_view_results_foreach(view, func, user_data);
+}
+
+#define SMART_APPLY_BATCH_SIZE 100
+
+static FsearchDatabaseIndex *
+find_index_by_path_locked(FsearchDatabaseIndexStore *store, const char *path) {
+    for (uint32_t i = 0; i < store->indices->len; ++i) {
+        FsearchDatabaseIndex *index = g_ptr_array_index(store->indices, i);
+        if (index && g_strcmp0(fsearch_database_index_get_path(index), path) == 0) {
+            return index;
+        }
+    }
+    return NULL;
+}
+
+FsearchSmartRescanOutcome
+fsearch_database_index_store_smart_rescan_index(FsearchDatabaseIndexStore *store,
+                                                const char *path,
+                                                GCancellable *cancellable,
+                                                void (*status_cb)(const char *, gpointer),
+                                                gpointer status_cb_data,
+                                                FsearchDatabaseIndexSmartStats *stats) {
+    g_return_val_if_fail(store, FSEARCH_SMART_RESCAN_UNAVAILABLE);
+    g_return_val_if_fail(path, FSEARCH_SMART_RESCAN_UNAVAILABLE);
+
+    // 1. Remember which folders the index has (short, store locked)
+    g_autoptr(FsearchDatabaseIndex) index = NULL;
+    g_autoptr(GPtrArray) folders = NULL;
+    g_autoptr(FsearchDatabaseExcludeManager) exclude_manager = NULL;
+    bool one_file_system = false;
+    {
+        g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&store->mutex);
+        FsearchDatabaseIndex *found = find_index_by_path_locked(store, path);
+        if (!found || !fsearch_database_index_supports_smart_rescan_locked(found)) {
+            return FSEARCH_SMART_RESCAN_UNAVAILABLE;
+        }
+        index = fsearch_database_index_ref(found);
+        folders = fsearch_database_index_get_smart_folders_locked(found);
+        exclude_manager = fsearch_database_index_get_exclude_manager(found); // already a new reference
+        one_file_system = fsearch_database_index_get_one_file_system(found);
+    }
+    if (!folders || folders->len == 0) {
+        return FSEARCH_SMART_RESCAN_UNAVAILABLE;
+    }
+
+    // 2. Look at the file system (long, nothing locked)
+    const int64_t scan_started = (int64_t)time(NULL);
+    FsearchSmartScanResult *result = NULL;
+    const FsearchSmartScanStatus status =
+        fsearch_smart_scan(folders, exclude_manager, one_file_system, cancellable, status_cb, status_cb_data, &result);
+    g_autoptr(GPtrArray) result_owner = g_ptr_array_new_with_free_func((GDestroyNotify)fsearch_smart_scan_result_free);
+    g_ptr_array_add(result_owner, result);
+
+    if (status == FSEARCH_SMART_SCAN_CANCELLED) {
+        return FSEARCH_SMART_RESCAN_CANCELLED;
+    }
+    if (status != FSEARCH_SMART_SCAN_OK) {
+        g_debug("[smart-rescan] not applied for %s (status %d)", path, status);
+        return FSEARCH_SMART_RESCAN_FAILED;
+    }
+
+    // 3. Apply what was found, in slices, so that searches aren't blocked for long
+    FsearchSmartRescanOutcome outcome = FSEARCH_SMART_RESCAN_DONE;
+    const uint32_t num_dirty = result->dirty_folders->len;
+    uint32_t next = 0;
+    bool first_slice = true;
+    bool changed = false;
+    while (first_slice || next < num_dirty) {
+        if (g_cancellable_is_cancelled(cancellable)) {
+            outcome = FSEARCH_SMART_RESCAN_CANCELLED;
+            break;
+        }
+        g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&store->mutex);
+        // The index may have been replaced or removed while the file system was read
+        if (!store->running || find_index_by_path_locked(store, path) != index) {
+            outcome = FSEARCH_SMART_RESCAN_CANCELLED;
+            break;
+        }
+        const uint32_t last = MIN(num_dirty, next + SMART_APPLY_BATCH_SIZE);
+        if (!fsearch_database_index_smart_apply_locked(index, result, first_slice, next, last, scan_started, stats)) {
+            outcome = FSEARCH_SMART_RESCAN_FAILED;
+            break;
+        }
+        changed = true;
+        first_slice = false;
+        next = last;
+        if (next >= num_dirty) {
+            break;
+        }
+    }
+
+    if (changed) {
+        g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&store->mutex);
+        index_store_content_changed(store);
+    }
+    return outcome;
+}

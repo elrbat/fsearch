@@ -115,4 +115,8 @@ fsearch_application_window_toggle_app_menu(FsearchApplicationWindow *self);
 
 void
 fsearch_application_window_toggle_filter_panel(FsearchApplicationWindow *self);
+
+// Calls `func` for all results of the current search (folders first, then files, in the displayed order)
+void
+fsearch_application_window_results_foreach(FsearchApplicationWindow *self, FsearchDatabaseForeachFunc func, gpointer user_data);
 G_END_DECLS

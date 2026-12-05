@@ -547,6 +547,12 @@ on_full_scan_requested(gpointer user_data) {
 }
 
 static void
+smart_rescan_status_cb(const char *path, gpointer user_data) {
+    FsearchDatabase *self = user_data;
+    signal_emit_database_progress(self, g_strdup_printf(_("Checking for changes: %s"), path));
+}
+
+static void
 io_thread_cb(gpointer data, gpointer user_data) {
     g_autoptr(FsearchDatabaseWork) work = data;
     FsearchDatabase *db = user_data;
@@ -567,6 +573,53 @@ io_thread_cb(gpointer data, gpointer user_data) {
     case FSEARCH_DATABASE_WORK_RESCAN_INDEX_FINISHED: {
         g_autoptr(FsearchDatabaseIndex) new_index = fsearch_database_work_rescan_index_finished_get_index(work);
         g_autoptr(GCancellable) cancellable = fsearch_database_work_get_cancellable(work);
+
+        // First try to only update what changed since the index was built. This doesn't visit files whose
+        // folder didn't change, which makes a rescan of a big network share many times faster.
+        g_autoptr(FsearchDatabaseIndexStore) current_store = NULL;
+        {
+            g_autoptr(GMutexLocker) db_locker = g_mutex_locker_new(&db->mutex);
+            if (db->store) {
+                current_store = fsearch_database_index_store_ref(db->store);
+            }
+        }
+        if (current_store) {
+            FsearchDatabaseIndexSmartStats smart_stats = {};
+            const FsearchSmartRescanOutcome outcome = fsearch_database_index_store_smart_rescan_index(current_store,
+                                                                                                    fsearch_database_index_get_path(new_index),
+                                                                                                    cancellable,
+                                                                                                    smart_rescan_status_cb,
+                                                                                                    db,
+                                                                                                    &smart_stats);
+            if (outcome == FSEARCH_SMART_RESCAN_DONE) {
+                g_debug("[db] smart rescan of %s: %u folders read, %u files / %u folders added, %u files / %u folders removed, %u changed",
+                        fsearch_database_index_get_path(new_index),
+                        smart_stats.folders_updated,
+                        smart_stats.files_created,
+                        smart_stats.folders_created,
+                        smart_stats.files_deleted,
+                        smart_stats.folders_deleted,
+                        smart_stats.attributes_changed);
+                fsearch_database_work_rescan_index_finished_set_applied_in_place(work, TRUE);
+                queue_work = true;
+                break;
+            }
+            if (outcome == FSEARCH_SMART_RESCAN_CANCELLED) {
+                queue_work = true;
+                break;
+            }
+            if (outcome == FSEARCH_SMART_RESCAN_FAILED) {
+                // The folder can't be read (e.g. a share which isn't mounted): keep the index as it is
+                g_debug("[db] smart rescan failed: %s", fsearch_database_index_get_path(new_index));
+                if (db->rescan_manager) {
+                    fsearch_database_rescan_manager_notify_index_offline(db->rescan_manager,
+                                                                         fsearch_database_index_get_path(new_index));
+                }
+                break;
+            }
+            // FSEARCH_SMART_RESCAN_UNAVAILABLE: nothing to compare with, scan everything
+        }
+
         if (!fsearch_database_index_scan(new_index, cancellable)) {
             if (g_cancellable_is_cancelled(cancellable)) {
                 queue_work = true;
@@ -792,9 +845,14 @@ database_rescan_index_finished(FsearchDatabase *self, FsearchDatabaseWork *work)
     if (!g_cancellable_is_cancelled(cancellable)) {
         signal_emit_database_progress(self, g_strdup(_("Index rescan: applying changes…")));
 
-        signal_emit_apply_started(self);
-        const bool replaced = fsearch_database_index_store_replace_index(self->store, new_index);
-        signal_emit_apply_finished(self);
+        // A smart rescan has already updated the existing index, there is nothing to replace
+        const bool applied_in_place = fsearch_database_work_rescan_index_finished_get_applied_in_place(work);
+        bool replaced = applied_in_place;
+        if (!applied_in_place) {
+            signal_emit_apply_started(self);
+            replaced = fsearch_database_index_store_replace_index(self->store, new_index);
+            signal_emit_apply_finished(self);
+        }
 
         if (replaced) {
 #ifdef HAVE_MALLOC_TRIM
@@ -1363,6 +1421,41 @@ fsearch_database_queue_work(FsearchDatabase *self, FsearchDatabaseWork *work) {
 }
 
 void
+fsearch_database_queue_update(FsearchDatabase *self, bool full) {
+    g_return_if_fail(self);
+
+    if (!full) {
+        // Update every folder which is indexed. Each of them is compared with the file system and only what changed
+        // is read again; a folder which isn't loaded yet is scanned completely.
+        g_autoptr(GPtrArray) paths = g_ptr_array_new_with_free_func(g_free);
+        {
+            g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&self->mutex);
+            if (self->store && !self->pending_store && fsearch_database_index_store_is_running(self->store)) {
+                g_autoptr(GMutexLocker) store_locker = fsearch_database_index_store_get_locker(self->store);
+                g_autoptr(FsearchDatabaseIncludeManager) include_manager = fsearch_database_index_store_get_include_manager(self->store);
+                g_autoptr(GPtrArray) includes = fsearch_database_include_manager_get_includes(include_manager);
+                for (guint i = 0; i < includes->len; ++i) {
+                    FsearchDatabaseInclude *include = g_ptr_array_index(includes, i);
+                    if (fsearch_database_include_get_active(include)) {
+                        g_ptr_array_add(paths, g_strdup(fsearch_database_include_get_path(include)));
+                    }
+                }
+            }
+        }
+        if (paths->len > 0) {
+            for (guint i = 0; i < paths->len; ++i) {
+                g_autoptr(FsearchDatabaseWork) work = fsearch_database_work_new_rescan_index(g_ptr_array_index(paths, i));
+                fsearch_database_queue_work(self, work);
+            }
+            return;
+        }
+    }
+
+    g_autoptr(FsearchDatabaseWork) work = fsearch_database_work_new_rescan();
+    fsearch_database_queue_work(self, work);
+}
+
+void
 fsearch_database_cancel_scan(FsearchDatabase *self) {
     g_return_if_fail(self);
 
@@ -1500,6 +1593,25 @@ fsearch_database_selection_foreach(FsearchDatabase *self,
     FsearchDatabaseSelectionForeachContext ctx = {.func = func, .user_data = user_data};
 
     fsearch_database_index_store_selection_foreach(self->store, view_id, selection_foreach_cb, &ctx);
+}
+
+void
+fsearch_database_results_foreach(FsearchDatabase *self,
+                                 uint32_t view_id,
+                                 FsearchDatabaseForeachFunc func,
+                                 gpointer user_data) {
+    g_return_if_fail(FSEARCH_IS_DATABASE(self));
+    g_return_if_fail(func);
+
+    g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&self->mutex);
+    g_assert_nonnull(locker);
+
+    g_return_if_fail(self->store);
+
+    g_autoptr(GMutexLocker) store_locker = fsearch_database_index_store_get_locker(self->store);
+    g_assert_nonnull(store_locker);
+
+    fsearch_database_index_store_results_foreach(self->store, view_id, func, user_data);
 }
 
 // endregion

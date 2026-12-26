@@ -181,6 +181,15 @@ fsearch_database_index_store_smart_rescan_index(FsearchDatabaseIndexStore *store
                                                 gpointer status_cb_data,
                                                 FsearchDatabaseIndexSmartStats *stats);
 
+// Can the file or folder at `path` be renamed with fsearch_database_index_store_rename_path()? Not if it is the
+// top folder of an include (or not indexed at all).
+bool
+fsearch_database_index_store_can_rename_path(FsearchDatabaseIndexStore *store, const char *path);
+
+// Updates the index after `path` was renamed on disk to `new_name` (in the same folder)
+bool
+fsearch_database_index_store_rename_path(FsearchDatabaseIndexStore *store, const char *path, const char *new_name, bool is_dir);
+
 void
 fsearch_database_index_store_results_foreach(FsearchDatabaseIndexStore *store,
                                              uint32_t view_id,

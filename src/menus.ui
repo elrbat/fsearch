@@ -314,6 +314,10 @@
                 <attribute name="action">win.show_fps_column</attribute>
             </item>
             <item>
+                <attribute name="label" translatable="yes">Select (check boxes)</attribute>
+                <attribute name="action">win.show_checkbox_column</attribute>
+            </item>
+            <item>
                 <attribute name="label" translatable="yes">Size</attribute>
                 <attribute name="action">win.show_size_column</attribute>
             </item>

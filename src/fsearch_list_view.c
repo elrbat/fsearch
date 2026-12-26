@@ -69,6 +69,17 @@ struct _FsearchListView {
 
     gboolean single_click_activate;
 
+    int checkbox_column_type;
+    int rename_column_type;
+    guint rename_timeout_id;
+    gint rename_row;
+
+    // Dragging a column header to change the order of the columns
+    FsearchListViewColumn *dragged_col;
+    gboolean drop_indicator_active;
+    gboolean drop_target_valid; // GTK sends "drag-leave" before "drag-drop": the target has to survive it
+    FsearchListViewColumn *drop_before_col; // NULL: behind the last column
+
     // The cursor index should only be highlighted while the view is navigated with the keyboard
     gboolean highlight_cursor_idx;
     // cursor_idx is the row index which was last focused by the mouse (through a click) or keyboard
@@ -116,7 +127,13 @@ enum {
     UNSET_ROW = -3,
 };
 
-enum { FSEARCH_LIST_VIEW_SIGNAL_ROW_ACTIVATED, FSEARCH_LIST_VIEW_SIGNAL_POPUP, NUM_FSEARCH_LIST_VIEW_SIGNALS };
+enum {
+    FSEARCH_LIST_VIEW_SIGNAL_ROW_ACTIVATED,
+    FSEARCH_LIST_VIEW_SIGNAL_POPUP,
+    FSEARCH_LIST_VIEW_SIGNAL_COLUMNS_REORDERED,
+    FSEARCH_LIST_VIEW_SIGNAL_RENAME_REQUESTED,
+    NUM_FSEARCH_LIST_VIEW_SIGNALS
+};
 
 static guint signals[NUM_FSEARCH_LIST_VIEW_SIGNALS];
 
@@ -405,6 +422,28 @@ fsearch_list_view_draw_column_header(GtkWidget *widget, GtkStyleContext *context
             gtk_render_frame(button_style_context, cr, filler_x, 0, filler_width, view->header_height);
             gtk_style_context_restore(button_style_context);
         }
+    }
+
+    if (view->drop_indicator_active) {
+        // The place where the dragged column is going to be dropped
+        int x_line = 0;
+        for (GList *c = view->columns; c; c = c->next) {
+            FsearchListViewColumn *col = c->data;
+            if (!col->visible) {
+                continue;
+            }
+            if (col == view->drop_before_col) {
+                break;
+            }
+            x_line += col->effective_width;
+        }
+        GdkRGBA color = {0.2, 0.52, 0.89, 1.0};
+        gtk_style_context_lookup_color(context, "theme_selected_bg_color", &color);
+        cairo_save(cr);
+        gdk_cairo_set_source_rgba(cr, &color);
+        cairo_rectangle(cr, x_line - 1, 0, 3, view->header_height);
+        cairo_fill(cr);
+        cairo_restore(cr);
     }
 }
 
@@ -749,12 +788,93 @@ fsearch_list_view_emit_row_activated(FsearchListView *view, gdouble x_view, int 
 }
 
 static void
+cancel_rename_timeout(FsearchListView *view) {
+    if (view->rename_timeout_id != 0) {
+        g_source_remove(view->rename_timeout_id);
+        view->rename_timeout_id = 0;
+    }
+    view->rename_row = UNSET_ROW;
+}
+
+gboolean
+fsearch_list_view_get_cell_rect(FsearchListView *view, int row_idx, int column_type, GdkRectangle *rect) {
+    g_return_val_if_fail(view, FALSE);
+    g_return_val_if_fail(rect, FALSE);
+    if (!is_row_idx_valid(view, row_idx)) {
+        return FALSE;
+    }
+    fsearch_list_view_scroll_row_into_view(view, row_idx);
+
+    int x = 0;
+    GList *columns = fsearch_list_view_get_columns_for_text_direction(view);
+    for (GList *c = columns; c != NULL; c = c->next) {
+        FsearchListViewColumn *col = c->data;
+        if (!col->visible) {
+            continue;
+        }
+        if (col->type == column_type) {
+            rect->x = x - get_hscroll_pos(view);
+            rect->y = view->header_height + row_idx * view->row_height - get_vscroll_pos(view);
+            rect->width = col->effective_width;
+            rect->height = view->row_height;
+            return TRUE;
+        }
+        x += col->effective_width;
+    }
+    return FALSE;
+}
+
+static void
+emit_rename_requested(FsearchListView *view, int row_idx) {
+    GdkRectangle rect;
+    if (view->rename_column_type < 0 || !fsearch_list_view_get_cell_rect(view, row_idx, view->rename_column_type, &rect)) {
+        return;
+    }
+    g_signal_emit(view,
+                  signals[FSEARCH_LIST_VIEW_SIGNAL_RENAME_REQUESTED],
+                  0,
+                  get_row_idx_for_sort_direction(view, row_idx),
+                  rect.x,
+                  rect.y,
+                  rect.width,
+                  rect.height);
+}
+
+static gboolean
+rename_timeout_cb(gpointer data) {
+    FsearchListView *view = data;
+    const int row_idx = view->rename_row;
+    view->rename_timeout_id = 0;
+    view->rename_row = UNSET_ROW;
+    if (is_row_idx_valid(view, row_idx) && fsearch_list_view_is_selected(view, row_idx)
+        && fsearch_list_view_selection_num_selected(view) == 1) {
+        emit_rename_requested(view, row_idx);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static void
+schedule_rename(FsearchListView *view, int row_idx) {
+    guint double_click_time = 400;
+    GtkSettings *settings = gtk_widget_get_settings(GTK_WIDGET(view));
+    if (settings) {
+        g_object_get(settings, "gtk-double-click-time", &double_click_time, NULL);
+    }
+    cancel_rename_timeout(view);
+    view->rename_row = row_idx;
+    view->rename_timeout_id = g_timeout_add(double_click_time + 150, rename_timeout_cb, view);
+}
+
+static void
 on_fsearch_list_view_multi_press_gesture_pressed(GtkGestureMultiPress *gesture,
                                                  gint n_press,
                                                  gdouble x_view,
                                                  gdouble y_view,
                                                  FsearchListView *view) {
     guint button_pressed = gtk_gesture_single_get_current_button(GTK_GESTURE_SINGLE(gesture));
+
+    // Any new click ends the wait for a slow second click (which would start renaming)
+    cancel_rename_timeout(view);
 
     // gtk_widget_grab_focus(GTK_WIDGET(view));
     if (button_pressed > 3) {
@@ -792,6 +912,26 @@ on_fsearch_list_view_multi_press_gesture_pressed(GtkGestureMultiPress *gesture,
 
     gboolean extended_selection = FALSE;
 
+    FsearchListViewColumn *clicked_col = fsearch_list_view_get_col_for_x_view(view, (int)x_view);
+    const gboolean was_only_selected_row = is_row_idx_valid(view, row_idx) && fsearch_list_view_is_selected(view, row_idx)
+                                           && fsearch_list_view_selection_num_selected(view) == 1;
+
+    if (button_pressed == GDK_BUTTON_PRIMARY && is_row_idx_valid(view, row_idx) && clicked_col
+        && view->checkbox_column_type >= 0 && clicked_col->type == view->checkbox_column_type) {
+        // A check box: the rows which are already selected stay selected
+        if (n_press == 1) {
+            if (extend_selection && view->cursor_idx != UNSET_ROW) {
+                fsearch_list_view_select_range_silent(view, view->cursor_idx, row_idx, FALSE);
+            }
+            else {
+                fsearch_list_view_selection_toggle_silent(view, row_idx);
+            }
+            view->cursor_idx = row_idx;
+            fsearch_list_view_selection_changed(view);
+        }
+        return;
+    }
+
     if (button_pressed == GDK_BUTTON_PRIMARY) {
         if (n_press == 1) {
             if (extend_selection) {
@@ -820,6 +960,12 @@ on_fsearch_list_view_multi_press_gesture_pressed(GtkGestureMultiPress *gesture,
                 fsearch_list_view_selection_toggle_silent(view, row_idx);
                 if (view->single_click_activate) {
                     fsearch_list_view_emit_row_activated(view, x_view, row_idx);
+                }
+                else if (was_only_selected_row && clicked_col && view->rename_column_type >= 0
+                         && clicked_col->type == view->rename_column_type) {
+                    // A click on the name of the row which was the only selected one: rename, unless it turns out
+                    // to be the first click of a double click
+                    schedule_rename(view, row_idx);
                 }
             }
             fsearch_list_view_selection_changed(view);
@@ -1239,6 +1385,13 @@ on_fsearch_list_view_key_pressed(GtkEventControllerKey *controller,
     case GDK_KEY_End:
         d_idx = get_last_row_idx(view) - view->cursor_idx;
         break;
+    case GDK_KEY_F2:
+        if (view->rename_column_type >= 0 && is_row_idx_valid(view, view->cursor_idx)
+            && fsearch_list_view_is_selected(view, view->cursor_idx) && fsearch_list_view_selection_num_selected(view) == 1) {
+            emit_rename_requested(view, view->cursor_idx);
+            return GDK_EVENT_STOP;
+        }
+        return GDK_EVENT_PROPAGATE;
     case GDK_KEY_Menu:
         // TODO: Popup menu at the last selected item, instead of the mouse pointer position (scroll to it if necessary)
         g_signal_emit(view, signals[FSEARCH_LIST_VIEW_SIGNAL_POPUP], 0);
@@ -1851,6 +2004,7 @@ fsearch_list_view_realize(GtkWidget *widget) {
 
 static void
 fsearch_list_view_destroy(GtkWidget *widget) {
+    cancel_rename_timeout(FSEARCH_LIST_VIEW(widget));
     FsearchListView *view = FSEARCH_LIST_VIEW(widget);
 
     if (view->scroll_timeout != 0) {
@@ -1911,18 +2065,198 @@ fsearch_list_view_class_init(FsearchListViewClass *klass) {
                                                                    G_TYPE_INT,
                                                                    G_TYPE_INT);
 
+    signals[FSEARCH_LIST_VIEW_SIGNAL_COLUMNS_REORDERED] =
+        g_signal_new("columns-reordered", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL, G_TYPE_NONE, 0);
+
+    // row index, then x, y, width and height of the name cell in view coordinates
+    signals[FSEARCH_LIST_VIEW_SIGNAL_RENAME_REQUESTED] = g_signal_new("rename-requested",
+                                                                      G_TYPE_FROM_CLASS(klass),
+                                                                      G_SIGNAL_RUN_LAST,
+                                                                      0,
+                                                                      NULL,
+                                                                      NULL,
+                                                                      NULL,
+                                                                      G_TYPE_NONE,
+                                                                      5,
+                                                                      G_TYPE_INT,
+                                                                      G_TYPE_INT,
+                                                                      G_TYPE_INT,
+                                                                      G_TYPE_INT,
+                                                                      G_TYPE_INT);
+
     gtk_widget_class_set_css_name(widget_class, "treeview");
+}
+
+// ---- Changing the order of the columns by dragging their headers ------------------------------------------
+
+static const GtkTargetEntry column_drag_targets[] = {{"fsearch-list-view-column", GTK_TARGET_SAME_APP, 0}};
+
+static void
+reorder_columns_list(FsearchListView *view, FsearchListViewColumn *col, FsearchListViewColumn *before) {
+    view->columns = g_list_remove(view->columns, col);
+    GList *position = before ? g_list_find(view->columns, before) : NULL;
+    if (position) {
+        view->columns = g_list_insert_before(view->columns, position, col);
+    }
+    else {
+        view->columns = g_list_append(view->columns, col);
+    }
+    g_list_free(view->columns_reversed);
+    view->columns_reversed = g_list_reverse(g_list_copy(view->columns));
+    gtk_widget_queue_resize(GTK_WIDGET(view));
+    gtk_widget_queue_draw(GTK_WIDGET(view));
+}
+
+void
+fsearch_list_view_move_column(FsearchListView *view, FsearchListViewColumn *col, FsearchListViewColumn *before) {
+    g_return_if_fail(view);
+    g_return_if_fail(col);
+    if (col == before) {
+        return;
+    }
+    reorder_columns_list(view, col, before);
+    g_signal_emit(view, signals[FSEARCH_LIST_VIEW_SIGNAL_COLUMNS_REORDERED], 0);
+}
+
+GArray *
+fsearch_list_view_get_column_order(FsearchListView *view) {
+    g_return_val_if_fail(view, NULL);
+    GArray *types = g_array_new(FALSE, FALSE, sizeof(int));
+    for (GList *c = view->columns; c; c = c->next) {
+        const FsearchListViewColumn *col = c->data;
+        g_array_append_val(types, col->type);
+    }
+    return types;
+}
+
+void
+fsearch_list_view_set_column_order(FsearchListView *view, const int *types, guint num_types) {
+    g_return_if_fail(view);
+    // Put the mentioned columns one after the other at the front, everything else keeps its order behind them
+    GList *wanted = NULL;
+    for (guint i = 0; i < num_types; ++i) {
+        for (GList *c = view->columns; c; c = c->next) {
+            FsearchListViewColumn *col = c->data;
+            if (col->type == types[i] && !g_list_find(wanted, col)) {
+                wanted = g_list_append(wanted, col);
+                break;
+            }
+        }
+    }
+    GList *rest = NULL;
+    for (GList *c = view->columns; c; c = c->next) {
+        if (!g_list_find(wanted, c->data)) {
+            rest = g_list_append(rest, c->data);
+        }
+    }
+    g_list_free(view->columns);
+    view->columns = g_list_concat(wanted, rest);
+    g_list_free(view->columns_reversed);
+    view->columns_reversed = g_list_reverse(g_list_copy(view->columns));
+    gtk_widget_queue_resize(GTK_WIDGET(view));
+}
+
+static gboolean
+on_fsearch_list_view_drag_motion(GtkWidget *widget, GdkDragContext *context, gint x, gint y, guint time, gpointer user_data) {
+    FsearchListView *view = FSEARCH_LIST_VIEW(widget);
+    if (!view->dragged_col || y >= view->header_height || fsearch_list_view_is_text_dir_rtl(view)) {
+        view->drop_indicator_active = FALSE;
+        view->drop_target_valid = FALSE;
+        gtk_widget_queue_draw(widget);
+        gdk_drag_status(context, 0, time);
+        return FALSE;
+    }
+
+    // The column is dropped in front of the first column whose middle is right of the pointer
+    const int x_canvas = x + get_hscroll_pos(view);
+    int left = 0;
+    FsearchListViewColumn *target = NULL;
+    for (GList *c = view->columns; c; c = c->next) {
+        FsearchListViewColumn *col = c->data;
+        if (!col->visible) {
+            continue;
+        }
+        if (x_canvas < left + col->effective_width / 2) {
+            target = col;
+            break;
+        }
+        left += col->effective_width;
+    }
+    view->drop_before_col = target;
+    view->drop_indicator_active = TRUE;
+    view->drop_target_valid = TRUE;
+    gtk_widget_queue_draw(widget);
+    gdk_drag_status(context, GDK_ACTION_MOVE, time);
+    return TRUE;
+}
+
+static void
+on_fsearch_list_view_drag_leave(GtkWidget *widget, GdkDragContext *context, guint time, gpointer user_data) {
+    FsearchListView *view = FSEARCH_LIST_VIEW(widget);
+    view->drop_indicator_active = FALSE;
+    gtk_widget_queue_draw(widget);
+}
+
+static gboolean
+on_fsearch_list_view_drag_drop(GtkWidget *widget, GdkDragContext *context, gint x, gint y, guint time, gpointer user_data) {
+    FsearchListView *view = FSEARCH_LIST_VIEW(widget);
+    gboolean success = FALSE;
+    if (view->dragged_col && view->drop_target_valid) {
+        FsearchListViewColumn *col = view->dragged_col;
+        FsearchListViewColumn *before = view->drop_before_col;
+        view->drop_indicator_active = FALSE;
+        view->drop_target_valid = FALSE;
+        fsearch_list_view_move_column(view, col, before);
+        success = TRUE;
+    }
+    gtk_drag_finish(context, success, FALSE, time);
+    return TRUE;
+}
+
+static void
+on_fsearch_list_view_header_drag_begin(GtkWidget *button, GdkDragContext *context, gpointer user_data) {
+    FsearchListViewColumn *col = user_data;
+    col->view->dragged_col = col;
+}
+
+static void
+on_fsearch_list_view_header_drag_end(GtkWidget *button, GdkDragContext *context, gpointer user_data) {
+    FsearchListViewColumn *col = user_data;
+    col->view->dragged_col = NULL;
+    col->view->drop_indicator_active = FALSE;
+    col->view->drop_target_valid = FALSE;
+    gtk_widget_queue_draw(GTK_WIDGET(col->view));
+}
+
+void
+fsearch_list_view_set_checkbox_column_type(FsearchListView *view, int type) {
+    g_return_if_fail(view);
+    view->checkbox_column_type = type;
+}
+
+void
+fsearch_list_view_set_rename_column_type(FsearchListView *view, int type) {
+    g_return_if_fail(view);
+    view->rename_column_type = type;
 }
 
 static void
 fsearch_list_view_init(FsearchListView *view) {
     view->bin_window = NULL;
+    view->checkbox_column_type = -1;
+    view->rename_column_type = -1;
+    view->rename_row = UNSET_ROW;
 
     view->hadjustment = NULL;
     view->vadjustment = NULL;
 
     view->num_rows = 0;
     view->row_height = ROW_HEIGHT_DEFAULT;
+
+    gtk_drag_dest_set(GTK_WIDGET(view), 0, column_drag_targets, G_N_ELEMENTS(column_drag_targets), GDK_ACTION_MOVE);
+    g_signal_connect(view, "drag-motion", G_CALLBACK(on_fsearch_list_view_drag_motion), NULL);
+    g_signal_connect(view, "drag-leave", G_CALLBACK(on_fsearch_list_view_drag_leave), NULL);
+    g_signal_connect(view, "drag-drop", G_CALLBACK(on_fsearch_list_view_drag_drop), NULL);
 
     view->header_height = ROW_HEIGHT_DEFAULT;
 
@@ -2116,6 +2450,20 @@ fsearch_list_view_update_sort_indicator(FsearchListView *view) {
 static void
 on_fsearch_list_view_header_button_clicked(GtkButton *button, gpointer user_data) {
     FsearchListViewColumn *col = user_data;
+
+    if (col->view->checkbox_column_type >= 0 && col->type == col->view->checkbox_column_type) {
+        // select everything, or unselect everything if everything is selected
+        FsearchListView *view = col->view;
+        const guint num_selected = fsearch_list_view_selection_num_selected(view);
+        const int last_row = get_last_row_idx(view);
+        fsearch_list_view_selection_clear_silent(view);
+        if (last_row >= 0 && num_selected < (guint)view->num_rows) {
+            fsearch_list_view_select_range_silent(view, 0, last_row, FALSE);
+        }
+        fsearch_list_view_selection_changed(view);
+        return;
+    }
+
     FsearchSortDirection current_sort_direction = col->view->sort_direction;
     int current_sort_order = col->view->sort_order;
 
@@ -2180,6 +2528,10 @@ fsearch_list_view_append_column(FsearchListView *view, FsearchListViewColumn *co
     }
 
     g_signal_connect(G_OBJECT(col->button), "clicked", G_CALLBACK(on_fsearch_list_view_header_button_clicked), col);
+
+    gtk_drag_source_set(col->button, GDK_BUTTON1_MASK, column_drag_targets, G_N_ELEMENTS(column_drag_targets), GDK_ACTION_MOVE);
+    g_signal_connect(col->button, "drag-begin", G_CALLBACK(on_fsearch_list_view_header_drag_begin), col);
+    g_signal_connect(col->button, "drag-end", G_CALLBACK(on_fsearch_list_view_header_drag_end), col);
 
     col->popup_gesture = gtk_gesture_multi_press_new(col->button);
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(col->popup_gesture), GDK_BUTTON_SECONDARY);

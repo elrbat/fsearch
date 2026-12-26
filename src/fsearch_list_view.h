@@ -122,6 +122,36 @@ fsearch_list_view_append_column(FsearchListView *view, FsearchListViewColumn *co
 FsearchListViewColumn *
 fsearch_list_view_get_first_column_for_type(FsearchListView *view, int type);
 
+// ---- Checkbox column, column order and renaming -------------------------------------------------------------
+
+// The column of this type shows a check box for every row. A click on it toggles the selection of the row without
+// touching the other rows (Shift + click adds the rows up to the last clicked one), a click on its header selects
+// or unselects all rows.
+void
+fsearch_list_view_set_checkbox_column_type(FsearchListView *view, int type);
+
+// A click on an entry of the column of this type, which is the only selected row, starts renaming (signal
+// "rename-requested"), like in file managers. F2 does the same for the row of the cursor.
+void
+fsearch_list_view_set_rename_column_type(FsearchListView *view, int type);
+
+// Moves `col` in front of `before` (or to the end, if `before` is NULL). The columns can also be dragged by
+// their header with the mouse. Emits "columns-reordered".
+void
+fsearch_list_view_move_column(FsearchListView *view, FsearchListViewColumn *col, FsearchListViewColumn *before);
+
+// The types of all columns (hidden ones too) from left to right; free with g_array_unref()
+GArray *
+fsearch_list_view_get_column_order(FsearchListView *view);
+
+// Brings the columns in the given order. Columns which aren't mentioned keep their relative order after the others.
+void
+fsearch_list_view_set_column_order(FsearchListView *view, const int *types, guint num_types);
+
+// Position and size of a cell in view coordinates; scrolls the row into view first. FALSE if there is no such cell.
+gboolean
+fsearch_list_view_get_cell_rect(FsearchListView *view, int row_idx, int column_type, GdkRectangle *rect);
+
 void
 fsearch_list_view_update(FsearchListView *view, uint32_t num_rows, int sort_order, FsearchSortDirection sort_direction);
 

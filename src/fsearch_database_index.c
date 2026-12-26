@@ -1114,6 +1114,40 @@ smart_apply_folder_locked(FsearchDatabaseIndex *self,
 }
 
 bool
+fsearch_database_index_rename_path_locked(FsearchDatabaseIndex *self,
+                                          const char *old_path,
+                                          const char *new_name,
+                                          bool is_dir) {
+    g_return_val_if_fail(self, false);
+    g_return_val_if_fail(old_path, false);
+    g_return_val_if_fail(new_name, false);
+    if (!self->attached) {
+        return false;
+    }
+    const char *root_path = fsearch_database_include_get_path(self->include);
+    if (!g_strcmp0(root_path, old_path)) {
+        return false;
+    }
+
+    g_autofree char *parent_path = g_path_get_dirname(old_path);
+    FsearchDatabaseEntry *parent = find_entry_by_path_locked(self, parent_path, DATABASE_ENTRY_TYPE_FOLDER);
+    if (!parent) {
+        return false;
+    }
+
+    bool root_removed = false;
+    fsearch_database_index_remove_path_locked(self, old_path, &root_removed);
+    if (root_removed) {
+        return false;
+    }
+
+    FsearchDatabaseIndexEventStats stats = {};
+    // Looks at the new name on disk, so a folder is scanned completely with everything in it
+    smart_run_event_locked(self, parent, new_name, FSEARCH_FOLDER_MONITOR_EVENT_CREATE, is_dir, &stats);
+    return true;
+}
+
+bool
 fsearch_database_index_smart_apply_locked(FsearchDatabaseIndex *self,
                                           const FsearchSmartScanResult *result,
                                           bool apply_deletions,

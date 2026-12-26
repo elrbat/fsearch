@@ -1203,6 +1203,21 @@ fsearch_window_action_show_fps_column(GSimpleAction *action, GVariant *variant, 
 }
 
 static void
+fsearch_window_action_show_checkbox_column(GSimpleAction *action, GVariant *variant, gpointer user_data) {
+    FsearchApplicationWindow *self = user_data;
+    g_simple_action_set_state(action, variant);
+    gboolean value = g_variant_get_boolean(variant);
+    FsearchListView *list = FSEARCH_LIST_VIEW(fsearch_application_window_get_listview(self));
+    FsearchListViewColumn *col = fsearch_list_view_get_first_column_for_type(list, DATABASE_INDEX_PROPERTY_CHECKBOX);
+    if (!col) {
+        return;
+    }
+    fsearch_list_view_column_set_visible(list, col, value);
+    FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+    config->show_checkbox_column = value;
+}
+
+static void
 fsearch_window_action_show_type_column(GSimpleAction *action, GVariant *variant, gpointer user_data) {
     FsearchApplicationWindow *self = user_data;
     g_simple_action_set_state(action, variant);
@@ -1294,6 +1309,7 @@ static GActionEntry FsearchWindowActions[] = {
     {"show_video_codec_column", action_toggle_state_cb, NULL, "true", fsearch_window_action_show_video_codec_column},
     {"show_bitrate_column", action_toggle_state_cb, NULL, "true", fsearch_window_action_show_bitrate_column},
     {"show_fps_column", action_toggle_state_cb, NULL, "true", fsearch_window_action_show_fps_column},
+    {"show_checkbox_column", action_toggle_state_cb, NULL, "true", fsearch_window_action_show_checkbox_column},
     {"show_extension_column", action_toggle_state_cb, NULL, "true", fsearch_window_action_show_extension_column},
     {"show_size_column", action_toggle_state_cb, NULL, "true", fsearch_window_action_show_size_column},
     {"show_modified_column", action_toggle_state_cb, NULL, "true", fsearch_window_action_show_modified_column},
@@ -1355,6 +1371,7 @@ fsearch_window_actions_update(FsearchApplicationWindow *self) {
     action_set_enabled(group, "show_video_codec_column", TRUE);
     action_set_enabled(group, "show_bitrate_column", TRUE);
     action_set_enabled(group, "show_fps_column", TRUE);
+    action_set_enabled(group, "show_checkbox_column", TRUE);
     action_set_enabled(group, "show_extension_column", TRUE);
     action_set_enabled(group, "show_size_column", TRUE);
     action_set_enabled(group, "show_modified_column", TRUE);
@@ -1375,6 +1392,7 @@ fsearch_window_actions_update(FsearchApplicationWindow *self) {
     action_set_active_bool(group, "show_video_codec_column", config->show_video_codec_column);
     action_set_active_bool(group, "show_bitrate_column", config->show_bitrate_column);
     action_set_active_bool(group, "show_fps_column", config->show_fps_column);
+    action_set_active_bool(group, "show_checkbox_column", config->show_checkbox_column);
     action_set_active_bool(group, "show_extension_column", config->show_extension_column);
     action_set_active_bool(group, "show_size_column", config->show_size_column);
     action_set_active_bool(group, "show_modified_column", config->show_modified_column);

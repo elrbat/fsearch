@@ -24,6 +24,14 @@ fsearch_database_queue_work(FsearchDatabase *self, FsearchDatabaseWork *work);
 void
 fsearch_database_cancel_scan(FsearchDatabase *self);
 
+// Renaming files from the program: first check that the index can follow (`path` isn't the top folder of an
+// include), rename the file on disk, then tell the index.
+bool
+fsearch_database_can_rename_path(FsearchDatabase *self, const char *path);
+
+bool
+fsearch_database_apply_rename(FsearchDatabase *self, const char *path, const char *new_name, bool is_dir);
+
 // Updates the index. A normal update (`full` false) only reads the folders which changed since the index was
 // built (smart rescan); a full update scans everything again, which also finds files which were changed in
 // place and is the way to rebuild the index completely.

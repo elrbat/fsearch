@@ -98,6 +98,11 @@ typedef struct {
 bool
 fsearch_database_index_supports_smart_rescan_locked(FsearchDatabaseIndex *self);
 
+// A file or folder of this index was renamed on disk (to `new_name` in the same folder): updates the index.
+// Not possible for the root folder of the index. Store must be locked.
+bool
+fsearch_database_index_rename_path_locked(FsearchDatabaseIndex *self, const char *old_path, const char *new_name, bool is_dir);
+
 // All folders of the index with the modification time stored in the index (FsearchSmartFolder *, root first),
 // the input of fsearch_smart_scan(). Store must be locked.
 GPtrArray *

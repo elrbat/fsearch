@@ -1420,6 +1420,32 @@ fsearch_database_queue_work(FsearchDatabase *self, FsearchDatabaseWork *work) {
     g_source_attach(idle_source, self->worker_ctx);
 }
 
+bool
+fsearch_database_can_rename_path(FsearchDatabase *self, const char *path) {
+    g_return_val_if_fail(self, false);
+    g_autoptr(FsearchDatabaseIndexStore) store = NULL;
+    {
+        g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&self->mutex);
+        if (self->store && !self->pending_store && fsearch_database_index_store_is_running(self->store)) {
+            store = fsearch_database_index_store_ref(self->store);
+        }
+    }
+    return store && fsearch_database_index_store_can_rename_path(store, path);
+}
+
+bool
+fsearch_database_apply_rename(FsearchDatabase *self, const char *path, const char *new_name, bool is_dir) {
+    g_return_val_if_fail(self, false);
+    g_autoptr(FsearchDatabaseIndexStore) store = NULL;
+    {
+        g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&self->mutex);
+        if (self->store && fsearch_database_index_store_is_running(self->store)) {
+            store = fsearch_database_index_store_ref(self->store);
+        }
+    }
+    return store && fsearch_database_index_store_rename_path(store, path, new_name, is_dir);
+}
+
 void
 fsearch_database_queue_update(FsearchDatabase *self, bool full) {
     g_return_if_fail(self);

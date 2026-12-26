@@ -1520,3 +1520,49 @@ fsearch_database_index_store_smart_rescan_index(FsearchDatabaseIndexStore *store
     }
     return outcome;
 }
+
+static FsearchDatabaseIndex *
+find_index_containing_path_locked(FsearchDatabaseIndexStore *store, const char *path) {
+    FsearchDatabaseIndex *best = NULL;
+    size_t best_len = 0;
+    for (uint32_t i = 0; i < store->indices->len; ++i) {
+        FsearchDatabaseIndex *index = g_ptr_array_index(store->indices, i);
+        const char *root = index ? fsearch_database_index_get_path(index) : NULL;
+        if (!root) {
+            continue;
+        }
+        const size_t len = strlen(root);
+        const bool inside = !strncmp(path, root, len) && (path[len] == G_DIR_SEPARATOR || path[len] == '\0' || len == 1);
+        if (inside && len >= best_len) {
+            best = index;
+            best_len = len;
+        }
+    }
+    return best;
+}
+
+bool
+fsearch_database_index_store_can_rename_path(FsearchDatabaseIndexStore *store, const char *path) {
+    g_return_val_if_fail(store, false);
+    g_return_val_if_fail(path, false);
+    g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&store->mutex);
+    FsearchDatabaseIndex *index = find_index_containing_path_locked(store, path);
+    return index && g_strcmp0(fsearch_database_index_get_path(index), path) != 0;
+}
+
+bool
+fsearch_database_index_store_rename_path(FsearchDatabaseIndexStore *store, const char *path, const char *new_name, bool is_dir) {
+    g_return_val_if_fail(store, false);
+    g_return_val_if_fail(path, false);
+    g_return_val_if_fail(new_name, false);
+    g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&store->mutex);
+    FsearchDatabaseIndex *index = find_index_containing_path_locked(store, path);
+    if (!index) {
+        return false;
+    }
+    const bool renamed = fsearch_database_index_rename_path_locked(index, path, new_name, is_dir);
+    if (renamed) {
+        index_store_content_changed(store);
+    }
+    return renamed;
+}

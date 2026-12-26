@@ -133,6 +133,8 @@ static const FsearchKeyData INTERFACE_SECTION[] = {
     CONF_BOOL(show_video_codec_column, false),
     CONF_BOOL(show_bitrate_column, true),
     CONF_BOOL(show_fps_column, true),
+    CONF_BOOL(show_checkbox_column, true),
+    CONF_STR(column_order, NULL),
     CONF_BOOL(show_size_column, true),
     CONF_BOOL(show_modified_column, true),
     CONF_BOOL(sort_ascending, true),
@@ -652,6 +654,8 @@ config_load(FsearchConfig *config) {
             config->show_video_codec_column = false;
             config->show_bitrate_column = true;
             config->show_fps_column = true;
+            config->show_checkbox_column = true;
+            g_clear_pointer(&config->column_order, g_free);
             config->show_size_column = true;
             config->show_modified_column = true;
         }

@@ -99,6 +99,8 @@ struct _FsearchConfig {
     bool show_video_codec_column;
     bool show_bitrate_column;
     bool show_fps_column;
+    bool show_checkbox_column;
+    char *column_order; // types of the columns from left to right, separated by commas
     bool show_size_column;
     bool show_modified_column;
 

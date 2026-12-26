@@ -457,6 +457,32 @@ fsearch_result_view_draw_row(FsearchResultView *result_view,
         cairo_save(cr);
         cairo_rectangle(cr, x, rect->y, column->effective_width, rect->height);
         cairo_clip(cr);
+
+        if (column->type == DATABASE_INDEX_PROPERTY_CHECKBOX) {
+            // A check box which shows if the row is selected; clicking it selects or unselects only this row
+            const int32_t box_size = MIN(rect->height - 2 * ROW_PADDING_X, 18);
+            gtk_style_context_save(context);
+            gtk_style_context_add_class(context, GTK_STYLE_CLASS_CHECK);
+            GtkStateFlags check_flags = flags & ~GTK_STATE_FLAG_SELECTED;
+            if (row_selected) {
+                check_flags |= GTK_STATE_FLAG_CHECKED;
+            }
+            if (row_hovered) {
+                check_flags |= GTK_STATE_FLAG_PRELIGHT;
+            }
+            gtk_style_context_set_state(context, check_flags);
+            gtk_render_check(context,
+                             cr,
+                             x + (column->effective_width - box_size) / 2,
+                             rect->y + (rect->height - box_size) / 2,
+                             box_size,
+                             box_size);
+            gtk_style_context_restore(context);
+            cairo_restore(cr);
+            x += column->effective_width;
+            continue;
+        }
+
         int32_t dx = 0;
         int32_t dw = 0;
         pango_layout_set_attributes(layout, NULL);

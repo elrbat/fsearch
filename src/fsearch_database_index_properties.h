@@ -69,6 +69,8 @@ typedef enum {
     DATABASE_INDEX_PROPERTY_VIDEO_CODEC,
     DATABASE_INDEX_PROPERTY_BITRATE,
     DATABASE_INDEX_PROPERTY_FPS,
+    // Not a property of the files: the column with the check boxes to select rows
+    DATABASE_INDEX_PROPERTY_CHECKBOX,
     NUM_DATABASE_INDEX_PROPERTIES,
 } FsearchDatabaseIndexProperty;
 
@@ -140,6 +142,8 @@ fsearch_database_index_property_to_string(FsearchDatabaseIndexProperty property)
         return "bitrate";
     case DATABASE_INDEX_PROPERTY_FPS:
         return "fps";
+    case DATABASE_INDEX_PROPERTY_CHECKBOX:
+        return "checkbox";
     case NUM_DATABASE_INDEX_PROPERTIES:
         break;
     }

@@ -388,6 +388,44 @@ fsearch_media_info_probe_async(const char *path,
     return true;
 }
 
+void
+fsearch_media_info_rename(const char *old_path, const char *new_path) {
+    g_return_if_fail(old_path);
+    g_return_if_fail(new_path);
+
+    cache_ensure_init();
+    g_rw_lock_writer_lock(&cache_lock);
+    const CacheEntry *old_entry = g_hash_table_lookup(cache, old_path);
+    if (old_entry) {
+        CacheEntry *entry = g_memdup2(old_entry, sizeof(CacheEntry));
+        g_hash_table_replace(cache, g_strdup(new_path), entry);
+        if (insert_stmt) {
+            sqlite3_reset(insert_stmt);
+            sqlite3_bind_text(insert_stmt, 1, new_path, -1, SQLITE_STATIC);
+            sqlite3_bind_int64(insert_stmt, 2, entry->mtime);
+            sqlite3_bind_int64(insert_stmt, 3, entry->size);
+            sqlite3_bind_int64(insert_stmt, 4, entry->info.duration_ms);
+            sqlite3_bind_int(insert_stmt, 5, entry->info.width);
+            sqlite3_bind_int(insert_stmt, 6, entry->info.height);
+            sqlite3_bind_int64(insert_stmt, 7, entry->info.bit_rate);
+            sqlite3_bind_text(insert_stmt, 8, entry->info.video_codec, -1, SQLITE_STATIC);
+            sqlite3_bind_double(insert_stmt, 9, entry->info.frame_rate);
+            sqlite3_step(insert_stmt);
+            sqlite3_reset(insert_stmt);
+        }
+        g_hash_table_remove(cache, old_path);
+        if (cache_db) {
+            sqlite3_stmt *del = NULL;
+            if (sqlite3_prepare_v2(cache_db, "DELETE FROM media WHERE path = ?", -1, &del, NULL) == SQLITE_OK) {
+                sqlite3_bind_text(del, 1, old_path, -1, SQLITE_STATIC);
+                sqlite3_step(del);
+                sqlite3_finalize(del);
+            }
+        }
+    }
+    g_rw_lock_writer_unlock(&cache_lock);
+}
+
 char *
 fsearch_media_info_format_duration(int64_t duration_ms) {
     if (duration_ms < 0) {

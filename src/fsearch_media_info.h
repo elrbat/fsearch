@@ -82,6 +82,10 @@ fsearch_media_info_parse_frame_rate(const char *str, int64_t *num_out, int64_t *
 bool
 fsearch_media_info_parse_bit_rate(const char *str, int64_t *num_out, int64_t *num_2_out);
 
+// A file was renamed (or moved) without being changed: its cached information stays valid for the new path
+void
+fsearch_media_info_rename(const char *old_path, const char *new_path);
+
 // "H:MM:SS" or "M:SS"; empty string if the duration is unknown. Free with g_free.
 char *
 fsearch_media_info_format_duration(int64_t duration_ms);

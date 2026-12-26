@@ -121,6 +121,9 @@ static void
 cancel_probes(FsearchApplicationWindow *win);
 
 static void
+cancel_probes_ex(FsearchApplicationWindow *win, bool update_panel);
+
+static void
 start_probes(FsearchApplicationWindow *win, FsearchDatabaseSearchInfo *info);
 
 static void
@@ -451,7 +454,7 @@ fsearch_application_window_finalize(GObject *object) {
     g_clear_pointer(&self->result_view, fsearch_result_view_free);
     g_clear_pointer(&self->work_search, fsearch_database_work_unref);
     g_clear_pointer(&self->work_sort, fsearch_database_work_unref);
-    cancel_probes(self);
+    cancel_probes_ex(self, false);
     g_clear_object(&self->db);
 
     G_OBJECT_CLASS(fsearch_application_window_parent_class)->finalize(object);
@@ -788,8 +791,9 @@ on_filter_panel_analyze(gpointer user_data) {
     fsearch_filter_panel_widget_set_analyzing(win->filter_panel, true);
 }
 
+// With `update_panel` false only the searches are stopped: when the window is destroyed the panel is gone already
 static void
-cancel_probes(FsearchApplicationWindow *win) {
+cancel_probes_ex(FsearchApplicationWindow *win, bool update_panel) {
     for (guint i = 0; i < win->probe_total; ++i) {
         if (win->probe_works[i]) {
             fsearch_database_work_cancel(win->probe_works[i]);
@@ -800,9 +804,14 @@ cancel_probes(FsearchApplicationWindow *win) {
     }
     win->probe_total = 0;
     win->probe_pending = 0;
-    if (win->filter_panel) {
+    if (update_panel && win->filter_panel) {
         fsearch_filter_panel_widget_clear_suggestions(win->filter_panel);
     }
+}
+
+static void
+cancel_probes(FsearchApplicationWindow *win) {
+    cancel_probes_ex(win, true);
 }
 
 static void
@@ -1101,6 +1110,14 @@ on_listview_sort(int sort_order, FsearchSortDirection sort_direction, gpointer u
 static void
 add_columns(FsearchListView *view, FsearchConfig *config) {
     const bool restore = config->restore_column_config;
+    FsearchListViewColumn *checkbox_col = fsearch_list_view_column_new(DATABASE_INDEX_PROPERTY_CHECKBOX,
+                                                                       "☑",
+                                                                       PANGO_ALIGN_CENTER,
+                                                                       PANGO_ELLIPSIZE_NONE,
+                                                                       restore ? config->show_checkbox_column : TRUE,
+                                                                       FALSE,
+                                                                       38);
+    fsearch_list_view_column_set_tooltip(checkbox_col, _("Check boxes to select rows. Click here to select or unselect all."));
     FsearchListViewColumn *name_col = fsearch_list_view_column_new(DATABASE_INDEX_PROPERTY_NAME,
                                                                    _("Name"),
                                                                    PANGO_ALIGN_LEFT,
@@ -1186,6 +1203,7 @@ add_columns(FsearchListView *view, FsearchConfig *config) {
                                                                       FALSE,
                                                                       restore ? config->modified_column_width : 125);
 
+    fsearch_list_view_append_column(FSEARCH_LIST_VIEW(view), checkbox_col);
     fsearch_list_view_append_column(FSEARCH_LIST_VIEW(view), name_col);
     fsearch_list_view_append_column(FSEARCH_LIST_VIEW(view), path_col);
     fsearch_list_view_append_column(FSEARCH_LIST_VIEW(view), ext_col);
@@ -1203,6 +1221,181 @@ add_columns(FsearchListView *view, FsearchConfig *config) {
                                            "This sort order is not persistent, it will be reset when the search term "
                                            "changes."));
     fsearch_list_view_column_set_emblem(type_col, "emblem-important-symbolic", TRUE);
+
+    fsearch_list_view_set_checkbox_column_type(FSEARCH_LIST_VIEW(view), DATABASE_INDEX_PROPERTY_CHECKBOX);
+    fsearch_list_view_set_rename_column_type(FSEARCH_LIST_VIEW(view), DATABASE_INDEX_PROPERTY_NAME);
+
+    // The order of the columns which was set by dragging the headers last time
+    if (restore && config->column_order && config->column_order[0] != '\0') {
+        g_auto(GStrv) parts = g_strsplit(config->column_order, ",", -1);
+        g_autoptr(GArray) types = g_array_new(FALSE, FALSE, sizeof(int));
+        for (guint i = 0; parts[i]; ++i) {
+            const int type = atoi(parts[i]);
+            if (type > 0 && type < NUM_DATABASE_INDEX_PROPERTIES) {
+                g_array_append_val(types, type);
+            }
+        }
+        fsearch_list_view_set_column_order(FSEARCH_LIST_VIEW(view), (const int *)types->data, types->len);
+    }
+}
+
+// ---- Renaming a file or folder in the list ----------------------------------------------------------------------
+
+typedef struct {
+    FsearchApplicationWindow *win;
+    GtkWidget *popover;
+    GtkWidget *entry;
+    GtkWidget *error_label;
+    char *old_path;
+    char *old_name;
+    bool is_dir;
+} RenameContext;
+
+static void
+rename_context_free(gpointer data) {
+    RenameContext *ctx = data;
+    g_free(ctx->old_path);
+    g_free(ctx->old_name);
+    g_free(ctx);
+}
+
+static gboolean
+destroy_popover_idle(gpointer data) {
+    gtk_widget_destroy(GTK_WIDGET(data));
+    g_object_unref(data);
+    return G_SOURCE_REMOVE;
+}
+
+static void
+on_rename_popover_closed(GtkPopover *popover, gpointer user_data) {
+    g_idle_add(destroy_popover_idle, g_object_ref(popover));
+}
+
+static void
+rename_show_error(RenameContext *ctx, const char *message) {
+    gtk_label_set_text(GTK_LABEL(ctx->error_label), message);
+    gtk_widget_show(ctx->error_label);
+}
+
+static void
+on_rename_entry_activate(GtkEntry *entry, gpointer user_data) {
+    RenameContext *ctx = user_data;
+    g_autofree char *new_name = g_strdup(gtk_entry_get_text(entry));
+    g_strstrip(new_name);
+
+    if (!strcmp(new_name, ctx->old_name)) {
+        gtk_popover_popdown(GTK_POPOVER(ctx->popover));
+        return;
+    }
+    if (*new_name == '\0' || !strcmp(new_name, ".") || !strcmp(new_name, "..")) {
+        rename_show_error(ctx, _("This isn't a valid name"));
+        return;
+    }
+    if (strchr(new_name, G_DIR_SEPARATOR) || strlen(new_name) > 255) {
+        rename_show_error(ctx, _("A name can't contain / and can't be longer than 255 bytes"));
+        return;
+    }
+
+    g_autofree char *parent = g_path_get_dirname(ctx->old_path);
+    g_autofree char *new_path = g_build_filename(parent, new_name, NULL);
+    if (g_file_test(new_path, G_FILE_TEST_EXISTS | G_FILE_TEST_IS_SYMLINK)) {
+        rename_show_error(ctx, _("A file or folder with this name already exists"));
+        return;
+    }
+
+    // The file is renamed on disk, never overwriting anything
+    g_autoptr(GFile) source = g_file_new_for_path(ctx->old_path);
+    g_autoptr(GFile) target = g_file_new_for_path(new_path);
+    g_autoptr(GError) error = NULL;
+    if (!g_file_move(source, target, G_FILE_COPY_NOFOLLOW_SYMLINKS | G_FILE_COPY_NO_FALLBACK_FOR_MOVE, NULL, NULL, NULL, &error)) {
+        rename_show_error(ctx, error ? error->message : _("The file couldn't be renamed"));
+        return;
+    }
+
+    // What the program knows about the file follows the new name
+    if (!ctx->is_dir) {
+        fsearch_media_info_rename(ctx->old_path, new_path);
+    }
+    fsearch_database_apply_rename(ctx->win->db, ctx->old_path, new_name, ctx->is_dir);
+    gtk_popover_popdown(GTK_POPOVER(ctx->popover));
+}
+
+static void
+on_listview_rename_requested(FsearchListView *view, gint row_idx, gint x, gint y, gint width, gint height, gpointer user_data) {
+    FsearchApplicationWindow *win = user_data;
+    g_autoptr(FsearchDatabaseEntryInfo) info = fsearch_application_window_get_entry_info_for_row(win, row_idx);
+    if (!info) {
+        return;
+    }
+    GString *name = fsearch_database_entry_info_get_name(info);
+    GString *path = fsearch_database_entry_info_get_path_full(info);
+    if (!name || !path) {
+        return;
+    }
+
+    RenameContext *ctx = g_new0(RenameContext, 1);
+    ctx->win = win;
+    ctx->old_path = g_strdup(path->str);
+    ctx->old_name = g_strdup(name->str);
+    ctx->is_dir = fsearch_database_entry_info_get_entry_type(info) == DATABASE_ENTRY_TYPE_FOLDER;
+
+    ctx->popover = gtk_popover_new(GTK_WIDGET(view));
+    g_object_set_data_full(G_OBJECT(ctx->popover), "rename-context", ctx, rename_context_free);
+    GdkRectangle cell = {x, y, width, height};
+    gtk_popover_set_pointing_to(GTK_POPOVER(ctx->popover), &cell);
+    gtk_popover_set_position(GTK_POPOVER(ctx->popover), GTK_POS_BOTTOM);
+    g_signal_connect(ctx->popover, "closed", G_CALLBACK(on_rename_popover_closed), NULL);
+
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    gtk_container_set_border_width(GTK_CONTAINER(box), 6);
+    gtk_container_add(GTK_CONTAINER(ctx->popover), box);
+
+    ctx->error_label = gtk_label_new("");
+    gtk_style_context_add_class(gtk_widget_get_style_context(ctx->error_label), "fsearch-filter-warning");
+    gtk_label_set_line_wrap(GTK_LABEL(ctx->error_label), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(ctx->error_label), 40);
+    gtk_widget_set_no_show_all(ctx->error_label, TRUE);
+
+    if (!fsearch_database_can_rename_path(win->db, ctx->old_path)) {
+        GtkWidget *label = gtk_label_new(_("The top folder of an indexed location can't be renamed here."));
+        gtk_label_set_line_wrap(GTK_LABEL(label), TRUE);
+        gtk_label_set_max_width_chars(GTK_LABEL(label), 40);
+        gtk_box_pack_start(GTK_BOX(box), label, FALSE, FALSE, 0);
+        gtk_widget_show_all(box);
+        gtk_popover_popup(GTK_POPOVER(ctx->popover));
+        return;
+    }
+
+    ctx->entry = gtk_entry_new();
+    gtk_entry_set_text(GTK_ENTRY(ctx->entry), ctx->old_name);
+    gtk_widget_set_size_request(ctx->entry, MAX(width, 300), -1);
+    g_signal_connect(ctx->entry, "activate", G_CALLBACK(on_rename_entry_activate), ctx);
+    gtk_box_pack_start(GTK_BOX(box), ctx->entry, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), ctx->error_label, FALSE, FALSE, 0);
+    gtk_widget_show_all(box);
+    gtk_popover_popup(GTK_POPOVER(ctx->popover));
+
+    // Like in file managers: only the name without the extension is selected
+    const char *dot = ctx->is_dir ? NULL : strrchr(ctx->old_name, '.');
+    glong end = (dot && dot != ctx->old_name) ? g_utf8_pointer_to_offset(ctx->old_name, dot) : -1;
+    gtk_widget_grab_focus(ctx->entry);
+    gtk_editable_select_region(GTK_EDITABLE(ctx->entry), 0, (gint)end);
+}
+
+// Remembers the order of the columns after it was changed with the mouse
+static void
+on_listview_columns_reordered(FsearchListView *view, gpointer user_data) {
+    FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+    g_autoptr(GArray) types = fsearch_list_view_get_column_order(view);
+    GString *order = g_string_new(NULL);
+    for (guint i = 0; i < types->len; ++i) {
+        if (i > 0) {
+            g_string_append_c(order, ',');
+        }
+        g_string_append_printf(order, "%d", g_array_index(types, int, i));
+    }
+    g_free(config->column_order);
+    config->column_order = g_string_free(order, FALSE);
 }
 
 static guint
@@ -1325,6 +1518,8 @@ fsearch_application_window_init_listview(FsearchApplicationWindow *win) {
     add_columns(list_view, config);
 
     g_signal_connect_object(list_view, "row-popup", G_CALLBACK(on_fsearch_list_view_popup), win, G_CONNECT_AFTER);
+    g_signal_connect_object(list_view, "columns-reordered", G_CALLBACK(on_listview_columns_reordered), win, G_CONNECT_AFTER);
+    g_signal_connect_object(list_view, "rename-requested", G_CALLBACK(on_listview_rename_requested), win, G_CONNECT_AFTER);
     g_signal_connect_object(list_view, "row-activated", G_CALLBACK(on_fsearch_list_view_row_activated), win, G_CONNECT_AFTER);
     g_signal_connect(list_view, "key-press-event", G_CALLBACK(on_listview_key_press_event), win);
 

@@ -301,6 +301,36 @@ test_random_changes(void) {
 }
 
 static void
+test_rename(void) {
+    build_tree();
+    g_autoptr(FsearchDatabaseIndexStore) store = new_store();
+
+    g_autofree char *old_file = path_of("dir1/sub1/file2.mp4");
+    g_autofree char *new_file = path_of("dir1/sub1/renamed.mp4");
+    g_assert_true(fsearch_database_index_store_can_rename_path(store, old_file));
+    g_assert_cmpint(g_rename(old_file, new_file), ==, 0);
+    g_assert_true(fsearch_database_index_store_rename_path(store, old_file, "renamed.mp4", false));
+    assert_same_as_new_scan(store, "renamed file");
+
+    // A folder with all it contains
+    g_autofree char *old_dir = path_of("dir2/sub2");
+    g_autofree char *new_dir = path_of("dir2/sub2 renamed");
+    g_assert_cmpint(g_rename(old_dir, new_dir), ==, 0);
+    g_assert_true(fsearch_database_index_store_rename_path(store, old_dir, "sub2 renamed", true));
+    assert_same_as_new_scan(store, "renamed folder");
+
+    // The top folder of an include can't be followed by the index, and unknown paths aren't indexed
+    g_assert_false(fsearch_database_index_store_can_rename_path(store, tmp_dir));
+    g_assert_false(fsearch_database_index_store_can_rename_path(store, "/somewhere/else/file.txt"));
+    g_assert_true(fsearch_database_index_store_can_rename_path(store, new_dir));
+
+    // After renaming, a smart rescan finds nothing which would be different
+    FsearchDatabaseIndexSmartStats stats = smart_rescan(store);
+    g_assert_cmpuint(stats.files_created + stats.files_deleted + stats.folders_created + stats.folders_deleted, ==, 0);
+    assert_same_as_new_scan(store, "after the smart rescan");
+}
+
+static void
 test_unmounted_share_changes_nothing(void) {
     build_tree();
     g_autoptr(FsearchDatabaseIndexStore) store = new_store();
@@ -328,6 +358,7 @@ main(int argc, char **argv) {
     g_test_add_func("/FSearch/smart_rescan_store/removed_files_and_folders", test_removed_files_and_folders);
     g_test_add_func("/FSearch/smart_rescan_store/changed_files", test_changed_files);
     g_test_add_func("/FSearch/smart_rescan_store/random_changes", test_random_changes);
+    g_test_add_func("/FSearch/smart_rescan_store/rename", test_rename);
     g_test_add_func("/FSearch/smart_rescan_store/unmounted_share_changes_nothing", test_unmounted_share_changes_nothing);
     return g_test_run();
 }

@@ -9,14 +9,13 @@ depends=('gtk3' 'glib2' 'ffmpeg' 'sqlite' 'pcre2' 'icu')
 makedepends=('git' 'meson' 'ninja' 'gettext' 'itstool' 'appstream' 'desktop-file-utils' 'pkgconf')
 provides=()
 conflicts=()
-source=("$pkgname::git+https://github.com/elrbat/fsearch.git#commit=ae642aef0a34b5158c0468c0f7cb035ea95ee923")
+source=("$pkgname::git+https://github.com/elrbat/fsearch.git#commit=a3f955eaaefaa8c54a12aa344327f9809e02de66")
 sha256sums=('SKIP')
 
 prepare() {
   cd "$srcdir/$pkgname"
-  git checkout --detach ae642aef0a34b5158c0468c0f7cb035ea95ee923
-  grep -Fq 'config_folder_name = "fsearch-dev"' src/fsearch_config.c
-  grep -Fq 'data_folder_name = "fsearch-dev"' src/fsearch_file_utils.c
+  git checkout --detach a3f955eaaefaa8c54a12aa344327f9809e02de66
+  grep -Fq 'isolate_development_xdg_directories' src/main.c
 }
 
 build() {

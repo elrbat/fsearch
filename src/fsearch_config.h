@@ -89,6 +89,8 @@ struct _FsearchConfig {
 
     // Columns
     bool show_listview_icons;
+    bool show_zebra_rows;
+    int row_height_mode;
     bool show_path_column;
     bool show_type_column;
     bool show_extension_column;

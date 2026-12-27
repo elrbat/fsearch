@@ -66,9 +66,9 @@ struct _FsearchApplication {
     uint32_t num_folders;
 };
 
-static const char *fsearch_bus_name = "io.github.cboxdoerfer.FSearch";
-static const char *fsearch_db_worker_bus_name = "io.github.cboxdoerfer.FSearchDatabaseWorker";
-static const char *fsearch_object_path = "/io/github/cboxdoerfer/FSearch";
+static const char *fsearch_bus_name = APP_ID;
+static const char *fsearch_db_worker_bus_name = APP_ID ".DatabaseWorker";
+static const char *fsearch_object_path = APP_OBJECT_PATH;
 
 G_DEFINE_TYPE(FsearchApplication, fsearch_application, GTK_TYPE_APPLICATION)
 
@@ -168,7 +168,7 @@ action_about_activated(GSimpleAction *action, GVariant *parameter, gpointer app)
                           "program-name",
                           PACKAGE_NAME,
                           "logo-icon-name",
-                          "io.github.cboxdoerfer.FSearch",
+                          PACKAGE_ICON_NAME,
                           "license-type",
                           GTK_LICENSE_GPL_2_0,
                           "copyright",
@@ -460,7 +460,7 @@ fsearch_application_startup(GApplication *app) {
         config_load_default(self->config);
     }
 
-    g_autofree char *db_file_path = g_build_filename(g_get_user_data_dir(), "fsearch", "fsearch.db", NULL);
+    g_autofree char *db_file_path = g_build_filename(g_get_user_data_dir(), APP_DATA_DIR, "fsearch.db", NULL);
     g_autoptr(GFile) db_file = g_file_new_for_path(db_file_path);
     self->db = fsearch_database_new(g_steal_pointer(&db_file), self->config->includes, self->config->excludes);
     self->db_state = FSEARCH_DATABASE_STATE_IDLE;
@@ -881,7 +881,7 @@ char *
 fsearch_application_get_database_file_path() {
     GString *file_path = g_string_new(g_get_user_data_dir());
     g_string_append_c(file_path, G_DIR_SEPARATOR);
-    g_string_append(file_path, "fsearch");
+    g_string_append(file_path, APP_DATA_DIR);
     g_string_append_c(file_path, G_DIR_SEPARATOR);
     g_string_append(file_path, "fsearch.db");
 
@@ -892,7 +892,7 @@ char *
 fsearch_application_get_database_dir() {
     GString *db_dir = g_string_new(g_get_user_data_dir());
     g_string_append_c(db_dir, G_DIR_SEPARATOR);
-    g_string_append(db_dir, "fsearch");
+    g_string_append(db_dir, APP_DATA_DIR);
     return g_string_free(db_dir, FALSE);
 }
 

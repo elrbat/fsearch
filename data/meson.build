@@ -1,4 +1,4 @@
-install_man('fsearch.1', rename: 'fsearch-dev.1')
+install_man('fsearch-dev.1')
 
 install_data('io.github.cboxdoerfer.FSearch.svg',
   install_dir: join_paths(get_option('datadir'), 'icons', 'hicolor', 'scalable', 'apps'),

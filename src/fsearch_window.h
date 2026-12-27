@@ -57,6 +57,9 @@ fsearch_application_window_focus_search_entry(FsearchApplicationWindow *win);
 GtkEntry *
 fsearch_application_window_get_search_entry(FsearchApplicationWindow *self);
 
+void
+fsearch_application_window_set_search_query(FsearchApplicationWindow *self, const char *query);
+
 FsearchStatusbar *
 fsearch_application_window_get_statusbar(FsearchApplicationWindow *self);
 

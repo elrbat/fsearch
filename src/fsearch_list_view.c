@@ -2456,6 +2456,11 @@ static void
 on_fsearch_list_view_header_button_clicked(GtkButton *button, gpointer user_data) {
     FsearchListViewColumn *col = user_data;
 
+    // Thumbnail is a visual-only column and has no meaningful sort order.
+    if (col->type == DATABASE_INDEX_PROPERTY_THUMBNAIL) {
+        return;
+    }
+
     if (col->view->checkbox_column_type >= 0 && col->type == col->view->checkbox_column_type) {
         // select everything, or unselect everything if everything is selected
         FsearchListView *view = col->view;

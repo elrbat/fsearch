@@ -392,7 +392,7 @@ on_thumbnail_ready(GObject *source, GAsyncResult *res, gpointer user_data) {
 
     GIcon *icon = NULL;
     const char *content_type = info ? g_file_info_get_content_type(info) : NULL;
-    const char *thumbnail_path = info ? g_file_info_get_attribute_byte_string(info, "thumbnail::path") : NULL;
+    const char *thumbnail_path = info ? g_file_info_get_attribute_string(info, "thumbnail::path") : NULL;
     if (is_video_content_type(content_type) && thumbnail_path && *thumbnail_path) {
         g_autoptr(GFile) thumbnail_file = g_file_new_for_path(thumbnail_path);
         icon = G_ICON(g_file_icon_new(thumbnail_file));

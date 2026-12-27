@@ -2134,6 +2134,53 @@ fsearch_list_view_get_column_order(FsearchListView *view) {
     return types;
 }
 
+char *
+fsearch_list_view_serialize_columns(FsearchListView *view) {
+    g_return_val_if_fail(FSEARCH_IS_LIST_VIEW(view), NULL);
+    GString *layout = g_string_new(NULL);
+    for (GList *node = view->columns; node; node = node->next) {
+        FsearchListViewColumn *col = node->data;
+        if (layout->len) g_string_append_c(layout, ',');
+        g_string_append_printf(layout, "%d:%d:%d", col->type, col->visible ? 1 : 0, col->width);
+    }
+    return g_string_free(layout, FALSE);
+}
+
+void
+fsearch_list_view_apply_serialized_columns(FsearchListView *view, const char *layout) {
+    g_return_if_fail(FSEARCH_IS_LIST_VIEW(view));
+    if (!layout || !*layout) return;
+
+    g_auto(GStrv) entries = g_strsplit(layout, ",", -1);
+    GArray *order = g_array_new(FALSE, FALSE, sizeof(int));
+    for (guint i = 0; entries[i]; ++i) {
+        g_auto(GStrv) fields = g_strsplit(entries[i], ":", 3);
+        if (!fields[0] || !fields[1] || !fields[2]) continue;
+        char *end_type = NULL, *end_visible = NULL, *end_width = NULL;
+        long type = g_ascii_strtoll(fields[0], &end_type, 10);
+        long visible = g_ascii_strtoll(fields[1], &end_visible, 10);
+        long width = g_ascii_strtoll(fields[2], &end_width, 10);
+        if (!end_type || *end_type || !end_visible || *end_visible || !end_width || *end_width
+            || type < G_MININT || type > G_MAXINT || (visible != 0 && visible != 1)
+            || width < MIN_COLUMN_WIDTH || width > 4096) {
+            continue;
+        }
+        FsearchListViewColumn *col = fsearch_list_view_get_first_column_for_type(view, (int)type);
+        if (!col) continue;
+        if (col->width != width) {
+            if (col->visible) view->min_list_width += (gint)width - col->width;
+            col->width = (gint)width;
+        }
+        fsearch_list_view_column_set_visible(view, col, visible != 0);
+        g_array_append_val(order, (int)type);
+    }
+    if (order->len) {
+        fsearch_list_view_set_column_order(view, (const int *)order->data, order->len);
+    }
+    g_array_unref(order);
+    gtk_widget_queue_resize(GTK_WIDGET(view));
+}
+
 void
 fsearch_list_view_set_column_order(FsearchListView *view, const int *types, guint num_types) {
     g_return_if_fail(view);

@@ -25,8 +25,36 @@
 #include <gtk/gtk.h>
 #include <locale.h>
 
+static void
+isolate_development_xdg_directories(void) {
+    static const char * const variables[] = {
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_STATE_HOME",
+    };
+    static const char * const fallback_paths[] = {
+        ".config",
+        ".local/share",
+        ".local/state",
+    };
+
+    for (guint i = 0; i < G_N_ELEMENTS(variables); ++i) {
+        const char *base = g_getenv(variables[i]);
+        g_autofree char *fallback = NULL;
+        if (!base || !g_path_is_absolute(base)) {
+            fallback = g_build_filename(g_get_home_dir(), fallback_paths[i], NULL);
+            base = fallback;
+        }
+        g_autofree char *isolated = g_build_filename(base, "fsearch-dev", NULL);
+        if (!g_setenv(variables[i], isolated, TRUE)) {
+            g_warning("Failed to isolate %s for the development build", variables[i]);
+        }
+    }
+}
+
 int
 main(int argc, char *argv[]) {
+    isolate_development_xdg_directories();
     setlocale(LC_ALL, "");
     bindtextdomain(GETTEXT_PACKAGE, LOCALEDIR);
     bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");

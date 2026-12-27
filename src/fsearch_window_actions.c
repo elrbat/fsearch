@@ -811,6 +811,13 @@ show_export_message(FsearchApplicationWindow *win, GtkMessageType type, const ch
 }
 
 static void
+count_selected_files(FsearchDatabaseEntry *entry, gpointer data) {
+    if (entry && !db_entry_is_folder(entry)) {
+        (*(guint *)data)++;
+    }
+}
+
+static void
 export_selected_file(FsearchDatabaseEntry *entry, gpointer writer) {
     // The export feature is for files; folders are intentionally omitted from both CSV and M3U.
     if (entry && !db_entry_is_folder(entry)) {
@@ -820,9 +827,10 @@ export_selected_file(FsearchDatabaseEntry *entry, gpointer writer) {
 
 static void
 export_results_to_path(FsearchApplicationWindow *win, const char *path) {
-    const guint selected = fsearch_application_window_get_num_selected(win);
-    if (selected == 0) {
-        show_export_message(win, GTK_MESSAGE_INFO, _("Select at least one result to export."), NULL);
+    guint selected_files = 0;
+    fsearch_application_window_selection_for_each(win, count_selected_files, &selected_files);
+    if (selected_files == 0) {
+        show_export_message(win, GTK_MESSAGE_INFO, _("Select at least one file to export."), NULL);
         return;
     }
 

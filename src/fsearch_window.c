@@ -73,6 +73,7 @@ struct _FsearchApplicationWindow {
     GtkWidget *filter_panel_button;
     GtkWidget *history_button;
     GtkWidget *favorites_button;
+    GtkWidget *views_button;
     // Reading the media info of all videos in the results: 1 = searching without the media conditions,
     // 2 = sorting by duration (which reads the files), 0 = not analyzing
     int analysis_stage;
@@ -1120,6 +1121,8 @@ refresh_saved_search_menus(FsearchApplicationWindow *win) {
     GtkWidget *favorites_menu = create_saved_search_menu(win, config->favorite_searches, _("No favorite searches"), TRUE);
     gtk_menu_button_set_popup(GTK_MENU_BUTTON(win->history_button), history_menu);
     gtk_menu_button_set_popup(GTK_MENU_BUTTON(win->favorites_button), favorites_menu);
+    GtkWidget *views_menu = create_views_menu(win, config->saved_views);
+    gtk_menu_button_set_popup(GTK_MENU_BUTTON(win->views_button), views_menu);
 }
 
 static void
@@ -1162,7 +1165,94 @@ on_favorite_search_toggled(GtkWidget *widget, gpointer user_data) {
 }
 
 static void
-on_search_entry_changed(GtkEntry *entry, gpointer user_data) {
+on_saved_view_activated(GtkMenuItem *item, gpointer user_data) {
+    FsearchApplicationWindow *win = FSEARCH_APPLICATION_WINDOW(user_data);
+    const char *layout = g_object_get_data(G_OBJECT(item), "fsearch-layout");
+    if (layout) {
+        fsearch_list_view_apply_serialized_columns(win->result_view->list_view, layout);
+    }
+}
+
+static void
+on_save_view_dialog_response(GtkDialog *dialog, gint response, gpointer user_data) {
+    FsearchApplicationWindow *win = FSEARCH_APPLICATION_WINDOW(user_data);
+    if (response == GTK_RESPONSE_ACCEPT) {
+        GtkWidget *entry = g_object_get_data(G_OBJECT(dialog), "fsearch-name-entry");
+        const char *name = gtk_entry_get_text(GTK_ENTRY(entry));
+        if (name && *name && !strpbrk(name, "=\\n")) {
+            FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+            g_autofree char *layout = fsearch_list_view_serialize_columns(win->result_view->list_view);
+            g_autofree char *record = g_strdup_printf("%s=%s", name, layout);
+            GString *updated = g_string_new(record);
+            if (config->saved_views && *config->saved_views) {
+                g_auto(GStrv) lines = g_strsplit(config->saved_views, "\\n", -1);
+                for (guint i = 0; lines[i]; ++i) {
+                    if (!*lines[i]) continue;
+                    char *separator = strchr(lines[i], '=');
+                    if (separator && (gsize)(separator - lines[i]) == strlen(name)
+                        && strncmp(lines[i], name, strlen(name)) == 0) continue;
+                    g_string_append_c(updated, '\\n');
+                    g_string_append(updated, lines[i]);
+                }
+            }
+            g_free(config->saved_views);
+            config->saved_views = g_string_free(updated, FALSE);
+            config_save(config);
+            refresh_saved_search_menus(win);
+        }
+    }
+    gtk_widget_destroy(GTK_WIDGET(dialog));
+}
+
+static void
+on_save_view_activated(GtkMenuItem *item, gpointer user_data) {
+    FsearchApplicationWindow *win = FSEARCH_APPLICATION_WINDOW(user_data);
+    GtkWidget *dialog = gtk_dialog_new_with_buttons(_("Save Current View"),
+                                                    GTK_WINDOW(win),
+                                                    GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                                                    _("Cancel"),
+                                                    GTK_RESPONSE_CANCEL,
+                                                    _("Save"),
+                                                    GTK_RESPONSE_ACCEPT,
+                                                    NULL);
+    GtkWidget *entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), _("View name"));
+    gtk_widget_set_margin_start(entry, 12);
+    gtk_widget_set_margin_end(entry, 12);
+    gtk_widget_set_margin_top(entry, 12);
+    gtk_widget_set_margin_bottom(entry, 12);
+    gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), entry, TRUE, TRUE, 0);
+    g_object_set_data(G_OBJECT(dialog), "fsearch-name-entry", entry);
+    g_signal_connect(dialog, "response", G_CALLBACK(on_save_view_dialog_response), win);
+    gtk_widget_show_all(dialog);
+    gtk_widget_grab_focus(entry);
+}
+
+static GtkWidget *
+create_views_menu(FsearchApplicationWindow *win, const char *saved_views) {
+    GtkWidget *menu = gtk_menu_new();
+    GtkWidget *save = gtk_menu_item_new_with_label(_("Save Current View…"));
+    g_signal_connect(save, "activate", G_CALLBACK(on_save_view_activated), win);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), save);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    if (saved_views && *saved_views) {
+        g_auto(GStrv) lines = g_strsplit(saved_views, "\\n", -1);
+        for (guint i = 0; lines[i]; ++i) {
+            char *separator = strchr(lines[i], '=');
+            if (!separator) continue;
+            *separator = '\\0';
+            GtkWidget *item = gtk_menu_item_new_with_label(lines[i]);
+            g_object_set_data_full(G_OBJECT(item), "fsearch-layout", g_strdup(separator + 1), g_free);
+            g_signal_connect(item, "activate", G_CALLBACK(on_saved_view_activated), win);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+        }
+    }
+    gtk_widget_show_all(menu);
+    return menu;
+}
+
+static void
+refresh_saved_search_menus(FsearchApplicationWindow *win) {
     FsearchApplicationWindow *win = user_data;
     g_assert(FSEARCH_IS_APPLICATION_WINDOW(win));
 
@@ -1762,6 +1852,12 @@ fsearch_application_window_init(FsearchApplicationWindow *self) {
     gtk_widget_set_tooltip_text(self->favorites_button, _("Favorite searches"));
     gtk_box_pack_end(GTK_BOX(self->search_box), self->favorites_button, FALSE, FALSE, 0);
     gtk_widget_show(self->favorites_button);
+
+    self->views_button = gtk_menu_button_new();
+    gtk_button_set_label(GTK_BUTTON(self->views_button), _("Views"));
+    gtk_widget_set_tooltip_text(self->views_button, _("Saved column layouts"));
+    gtk_box_pack_end(GTK_BOX(self->search_box), self->views_button, FALSE, FALSE, 0);
+    gtk_widget_show(self->views_button);
     refresh_saved_search_menus(self);
 
     guint id = gtk_application_window_get_id(GTK_APPLICATION_WINDOW(self));

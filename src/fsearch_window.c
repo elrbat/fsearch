@@ -1116,7 +1116,7 @@ add_columns(FsearchListView *view, FsearchConfig *config) {
                                                                        PANGO_ELLIPSIZE_NONE,
                                                                        restore ? config->show_checkbox_column : TRUE,
                                                                        FALSE,
-                                                                       38);
+                                                                       64);
     fsearch_list_view_column_set_tooltip(checkbox_col, _("Check boxes to select rows. Click here to select or unselect all."));
     FsearchListViewColumn *name_col = fsearch_list_view_column_new(DATABASE_INDEX_PROPERTY_NAME,
                                                                    _("Name"),
@@ -1540,6 +1540,7 @@ fsearch_application_window_init_listview(FsearchApplicationWindow *win) {
                                              on_listview_row_num_selected,
                                              win);
     fsearch_list_view_set_single_click_activate(list_view, config->single_click_open);
+    fsearch_list_view_set_row_height_mode(list_view, config->row_height_mode);
     gtk_widget_set_has_tooltip(GTK_WIDGET(list_view), config->enable_list_tooltips);
 
     add_columns(list_view, config);
@@ -2066,6 +2067,7 @@ fsearch_application_window_update_listview_config(FsearchApplicationWindow *win)
 
     FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
     fsearch_list_view_set_single_click_activate(win->result_view->list_view, config->single_click_open);
+    fsearch_list_view_set_row_height_mode(win->result_view->list_view, config->row_height_mode);
     gtk_widget_set_has_tooltip(GTK_WIDGET(win->result_view->list_view), config->enable_list_tooltips);
 
     redraw_listview(win);

@@ -53,6 +53,9 @@ struct _FsearchConfig {
     bool auto_search_in_path;
     bool auto_match_case;
     bool search_as_you_type;
+    char *search_history;
+    char *favorite_searches;
+    char *saved_views;
 
     // Applications
     char *folder_open_cmd;

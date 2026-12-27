@@ -367,6 +367,71 @@ queue_icon_load(FsearchResultView *view, const char *path, uint32_t idx) {
                             icon_load_ctx);
 }
 
+static gboolean
+is_video_content_type(const char *content_type) {
+    return content_type && g_str_has_prefix(content_type, "video/");
+}
+
+static GIcon *
+get_video_placeholder_icon(void) {
+    return g_themed_icon_new("video-x-generic");
+}
+
+static void
+on_thumbnail_ready(GObject *source, GAsyncResult *res, gpointer user_data) {
+    ResultViewIconLoadCtx *ctx = user_data;
+    if (!ctx->view) {
+        g_clear_pointer(&ctx, icon_load_free);
+        return;
+    }
+
+    g_autoptr(GError) error = NULL;
+    g_autoptr(GFileInfo) info = g_file_query_info_finish(G_FILE(source), res, &error);
+    FsearchResultView *view = ctx->view;
+    g_hash_table_remove(view->thumbnail_loads, ctx->path);
+
+    GIcon *icon = NULL;
+    const char *content_type = info ? g_file_info_get_content_type(info) : NULL;
+    const char *thumbnail_path = info ? g_file_info_get_attribute_byte_string(info, "thumbnail::path") : NULL;
+    if (is_video_content_type(content_type) && thumbnail_path && *thumbnail_path) {
+        g_autoptr(GFile) thumbnail_file = g_file_new_for_path(thumbnail_path);
+        icon = G_ICON(g_file_icon_new(thumbnail_file));
+    }
+    else if (is_video_content_type(content_type)) {
+        icon = get_video_placeholder_icon();
+    }
+
+    if (icon) {
+        g_hash_table_insert(view->thumbnail_cache, g_strdup(ctx->path), icon);
+    }
+    fsearch_list_view_redraw_row(view->list_view, ctx->idx);
+    g_clear_pointer(&ctx, icon_load_free);
+}
+
+static void
+queue_thumbnail_load(FsearchResultView *view, const char *path, uint32_t idx) {
+    if (g_hash_table_contains(view->thumbnail_loads, path)
+        || g_hash_table_contains(view->thumbnail_cache, path)) {
+        return;
+    }
+
+    ResultViewIconLoadCtx *ctx = g_new0(ResultViewIconLoadCtx, 1);
+    ctx->view = view;
+    ctx->path = g_strdup(path);
+    ctx->idx = idx;
+    ctx->cancellable = g_cancellable_new();
+    g_hash_table_insert(view->thumbnail_loads, g_strdup(path), ctx);
+
+    g_autoptr(GFile) file = g_file_new_for_path(path);
+    g_file_query_info_async(file,
+                            "standard::content-type,thumbnail::path",
+                            G_FILE_QUERY_INFO_NONE,
+                            G_PRIORITY_DEFAULT,
+                            ctx->cancellable,
+                            on_thumbnail_ready,
+                            ctx);
+}
+
 static void
 cancel_icon_loads(FsearchResultView *view) {
     GHashTableIter iter;
@@ -378,6 +443,14 @@ cancel_icon_loads(FsearchResultView *view) {
         g_cancellable_cancel(icon_load_ctx->cancellable);
     }
     g_hash_table_remove_all(view->icon_loads);
+
+    g_hash_table_iter_init(&iter, view->thumbnail_loads);
+    while (g_hash_table_iter_next(&iter, NULL, &value)) {
+        ResultViewIconLoadCtx *ctx = value;
+        ctx->view = NULL;
+        g_cancellable_cancel(ctx->cancellable);
+    }
+    g_hash_table_remove_all(view->thumbnail_loads);
 }
 
 void
@@ -523,6 +596,41 @@ fsearch_result_view_draw_row(FsearchResultView *result_view,
         }
         else {
             switch (column->type) {
+            case DATABASE_INDEX_PROPERTY_THUMBNAIL: {
+                if (fsearch_database_entry_info_get_entry_type(info) != DATABASE_ENTRY_TYPE_FOLDER) {
+                    GString *path_full = fsearch_database_entry_info_get_path_full(info);
+                    const char *name = fsearch_database_entry_info_get_name(info)->str;
+                    g_autofree char *content_type = g_content_type_guess(name, NULL, 0, NULL);
+                    if (is_video_content_type(content_type)) {
+                        GIcon *thumbnail = g_hash_table_lookup(result_view->thumbnail_cache, path_full->str);
+                        if (!thumbnail) {
+                            queue_thumbnail_load(result_view, path_full->str, row);
+                            g_autoptr(GIcon) placeholder = get_video_placeholder_icon();
+                            thumbnail = placeholder;
+                            cairo_surface_t *surface = get_cairo_surface_for_gicon(result_view, bin_window, thumbnail,
+                                                                                   icon_size, scale_factor);
+                            if (surface) {
+                                gtk_render_icon_surface(context, cr, surface,
+                                                        x + (column->effective_width - icon_size) / 2,
+                                                        rect->y + floor((rect->height - icon_size) / 2.0));
+                                cairo_surface_destroy(surface);
+                            }
+                        }
+                        else {
+                            cairo_surface_t *surface = get_cairo_surface_for_gicon(result_view, bin_window, thumbnail,
+                                                                                   icon_size, scale_factor);
+                            if (surface) {
+                                gtk_render_icon_surface(context, cr, surface,
+                                                        x + (column->effective_width - icon_size) / 2,
+                                                        rect->y + floor((rect->height - icon_size) / 2.0));
+                                cairo_surface_destroy(surface);
+                            }
+                        }
+                    }
+                }
+                text = "";
+                break;
+            }
             case DATABASE_INDEX_PROPERTY_NAME: {
                 text = fsearch_database_entry_info_get_name(info)->str;
 
@@ -698,6 +806,8 @@ fsearch_result_view_new(guint view_id) {
     result_view->pixbuf_cache = g_hash_table_new_full(g_icon_hash, (GEqualFunc)g_icon_equal, g_object_unref, g_object_unref);
     result_view->icon_cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_object_unref);
     result_view->icon_loads = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    result_view->thumbnail_cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_object_unref);
+    result_view->thumbnail_loads = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 
     result_view->icon_theme_change_handler_id = g_signal_connect(gtk_icon_theme_get_default(),
                                                                  "changed",
@@ -715,6 +825,8 @@ fsearch_result_view_free(FsearchResultView *result_view) {
     g_clear_pointer(&result_view->pixbuf_cache, g_hash_table_unref);
     g_clear_pointer(&result_view->icon_cache, g_hash_table_unref);
     g_clear_pointer(&result_view->icon_loads, g_hash_table_unref);
+    g_clear_pointer(&result_view->thumbnail_cache, g_hash_table_unref);
+    g_clear_pointer(&result_view->thumbnail_loads, g_hash_table_unref);
     g_clear_object(&result_view->db);
     g_clear_pointer(&result_view, free);
 }

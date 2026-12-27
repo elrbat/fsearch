@@ -144,6 +144,12 @@ fsearch_list_view_move_column(FsearchListView *view, FsearchListViewColumn *col,
 GArray *
 fsearch_list_view_get_column_order(FsearchListView *view);
 
+char *
+fsearch_list_view_serialize_columns(FsearchListView *view);
+
+void
+fsearch_list_view_apply_serialized_columns(FsearchListView *view, const char *layout);
+
 // Brings the columns in the given order. Columns which aren't mentioned keep their relative order after the others.
 void
 fsearch_list_view_set_column_order(FsearchListView *view, const int *types, guint num_types);

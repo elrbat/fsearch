@@ -12,6 +12,8 @@ typedef struct {
 
     GHashTable *icon_cache;
     GHashTable *icon_loads;
+    GHashTable *thumbnail_cache;
+    GHashTable *thumbnail_loads;
 
     // remember the row height and scale factor from the last draw call
     // when it changes we need to reset the icon cache

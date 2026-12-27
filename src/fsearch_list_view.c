@@ -2172,7 +2172,8 @@ fsearch_list_view_apply_serialized_columns(FsearchListView *view, const char *la
             col->width = (gint)width;
         }
         fsearch_list_view_column_set_visible(view, col, visible != 0);
-        g_array_append_val(order, (int)type);
+        int column_type = (int)type;
+        g_array_append_val(order, column_type);
     }
     if (order->len) {
         fsearch_list_view_set_column_order(view, (const int *)order->data, order->len);

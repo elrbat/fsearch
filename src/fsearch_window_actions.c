@@ -811,6 +811,14 @@ show_export_message(FsearchApplicationWindow *win, GtkMessageType type, const ch
 }
 
 static void
+export_selected_file(FsearchDatabaseEntry *entry, gpointer writer) {
+    // The export feature is for files; folders are intentionally omitted from both CSV and M3U.
+    if (entry && !db_entry_is_folder(entry)) {
+        fsearch_export_writer_add_entry(entry, writer);
+    }
+}
+
+static void
 export_results_to_path(FsearchApplicationWindow *win, const char *path) {
     const guint selected = fsearch_application_window_get_num_selected(win);
     if (selected == 0) {
@@ -826,7 +834,7 @@ export_results_to_path(FsearchApplicationWindow *win, const char *path) {
         return;
     }
     // Export only the rows explicitly selected by the user, never the entire search result set.
-    fsearch_application_window_selection_for_each(win, fsearch_export_writer_add_entry, writer);
+    fsearch_application_window_selection_for_each(win, export_selected_file, writer);
     const uint32_t num_written = fsearch_export_writer_get_num_written(writer);
     if (!fsearch_export_writer_close(writer, &error)) {
         show_export_message(win, GTK_MESSAGE_ERROR, _("The results couldn't be exported"), error ? error->message : NULL);

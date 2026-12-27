@@ -91,6 +91,7 @@ struct _FsearchListView {
 
     gint num_rows;
     gint row_height;
+    gint row_height_mode;
 
     gint header_height;
 
@@ -1745,7 +1746,10 @@ fsearch_list_view_size_allocate(GtkWidget *widget, GtkAllocation *allocation) {
 
     if (gtk_widget_get_realized(widget)) {
         int font_height = get_font_height_for_widget(GTK_WIDGET(view));
-        view->row_height = font_height + 2 * ROW_PADDING_Y;
+        const int row_height_offsets[] = {-4, 0, 8, 16};
+        const int mode = CLAMP(view->row_height_mode, 0, 3);
+        view->row_height = font_height + 2 * ROW_PADDING_Y + row_height_offsets[mode];
+        view->row_height = MAX(view->row_height, font_height + 2 * ROW_PADDING_Y - 4);
         view->list_height = view->row_height * view->num_rows;
         gdk_window_move_resize(gtk_widget_get_window(widget),
                                allocation->x,
@@ -2252,6 +2256,7 @@ fsearch_list_view_init(FsearchListView *view) {
 
     view->num_rows = 0;
     view->row_height = ROW_HEIGHT_DEFAULT;
+    view->row_height_mode = 1;
 
     gtk_drag_dest_set(GTK_WIDGET(view), 0, column_drag_targets, G_N_ELEMENTS(column_drag_targets), GDK_ACTION_MOVE);
     g_signal_connect(view, "drag-motion", G_CALLBACK(on_fsearch_list_view_drag_motion), NULL);
@@ -2679,6 +2684,15 @@ fsearch_list_view_get_sort_direction(FsearchListView *view) {
 uint32_t
 fsearch_list_view_get_num_rows(FsearchListView *view) {
     return view->num_rows;
+}
+
+void
+fsearch_list_view_set_row_height_mode(FsearchListView *view, int mode) {
+    if (!view) {
+        return;
+    }
+    view->row_height_mode = CLAMP(mode, 0, 3);
+    gtk_widget_queue_resize(GTK_WIDGET(view));
 }
 
 void

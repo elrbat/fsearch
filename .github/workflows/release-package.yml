@@ -1,0 +1,37 @@
+name: FSearch Development Arch package
+
+on:
+  push:
+    branches:
+      - release/0.4.0-side-by-side
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-arch-package:
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - name: Checkout isolated development release
+        uses: actions/checkout@v4
+
+      - name: Install Arch build dependencies
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed base-devel meson ninja gtk3 glib2 glib2-devel ffmpeg sqlite pcre2 icu gettext itstool appstream desktop-file-utils pkgconf
+
+      - name: Build, test and package
+        run: |
+          useradd --create-home builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && makepkg --nodeps --noconfirm --cleanbuild"
+
+      - name: Upload installable Arch package
+        uses: actions/upload-artifact@v4
+        with:
+          name: fsearch-dev-0.4.0-1-x86_64
+          path: fsearch-dev-0.4.0-1-x86_64.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 30

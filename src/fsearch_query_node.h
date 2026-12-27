@@ -61,6 +61,9 @@ struct FsearchQueryNode {
 
     FsearchQueryNodeMatchFunc *search_func;
     FsearchQueryNodeMatchFunc *highlight_func;
+    // Color of the highlighting of the matching text of this word: 0 for none, otherwise the number in the palette
+    // (1, 2, ...). Every word of a search gets another color, see fsearch_query_node_tree_assign_highlight_colors().
+    uint8_t highlight_color;
     FsearchQueryNodeHaystackFunc *haystack_func;
 
     FsearchUtfBuilder *needle_builder;
@@ -173,6 +176,13 @@ fsearch_query_node_new_childfilecount(FsearchQueryFlags flags,
 
 FsearchQueryNode *
 fsearch_query_node_new_operator(FsearchQueryNodeOperator operator);
+
+#define FSEARCH_QUERY_NUM_HIGHLIGHT_COLORS 6
+
+// Gives the words of the search (the parts which highlight text in the results) their own colors, in the order in
+// which they are written. Words which only exclude results (after a !) don't get one.
+void
+fsearch_query_node_tree_assign_highlight_colors(GNode *tree);
 
 FsearchQueryNode *
 fsearch_query_node_new_match_nothing(void);

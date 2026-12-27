@@ -232,8 +232,44 @@ fsearch_query_matcher_pathlen(FsearchQueryNode *node, FsearchQueryMatchData *mat
     return cmp_num(db_entry_get_path_full_length(entry), node);
 }
 
+// Light backgrounds, so that the text on them stays readable in light and dark themes and in selected rows
+static const guint16 highlight_palette[FSEARCH_QUERY_NUM_HIGHLIGHT_COLORS][3] = {
+    {0xFFFF, 0xE600, 0x6600}, // yellow
+    {0xA500, 0xE600, 0xA500}, // light green
+    {0x8F00, 0xD300, 0xFFFF}, // light blue
+    {0xFFFF, 0xC200, 0x7A00}, // orange
+    {0xF500, 0xA600, 0xD000}, // pink
+    {0xC900, 0xB600, 0xF200}, // lavender
+};
+
+// Adds the highlighting of a match in the name or path: bold and, if the word has a color, on a colored background
 static void
-add_path_highlight(FsearchQueryMatchData *match_data, uint32_t start_idx, uint32_t needle_len) {
+add_match_highlight(FsearchQueryMatchData *match_data,
+                    const FsearchQueryNode *node,
+                    uint32_t start_idx,
+                    uint32_t end_idx,
+                    FsearchDatabaseIndexProperty property) {
+    PangoAttribute *bold = pango_attr_weight_new(PANGO_WEIGHT_BOLD);
+    bold->start_index = start_idx;
+    bold->end_index = end_idx;
+    fsearch_query_match_data_add_highlight(match_data, bold, property);
+
+    if (node && node->highlight_color > 0 && node->highlight_color <= FSEARCH_QUERY_NUM_HIGHLIGHT_COLORS) {
+        const guint16 *rgb = highlight_palette[node->highlight_color - 1];
+        PangoAttribute *background = pango_attr_background_new(rgb[0], rgb[1], rgb[2]);
+        background->start_index = start_idx;
+        background->end_index = end_idx;
+        fsearch_query_match_data_add_highlight(match_data, background, property);
+
+        PangoAttribute *foreground = pango_attr_foreground_new(0x1A00, 0x1A00, 0x1A00);
+        foreground->start_index = start_idx;
+        foreground->end_index = end_idx;
+        fsearch_query_match_data_add_highlight(match_data, foreground, property);
+    }
+}
+
+static void
+add_path_highlight(FsearchQueryMatchData *match_data, const FsearchQueryNode *node, uint32_t start_idx, uint32_t needle_len) {
     // It's possible that the path highlighting spans across both the path and name string
     const char *name = fsearch_query_match_data_get_name_str(match_data);
     const char *path = fsearch_query_match_data_get_path_str(match_data);
@@ -241,30 +277,19 @@ add_path_highlight(FsearchQueryMatchData *match_data, uint32_t start_idx, uint32
     const size_t path_len = strlen(path);
     const size_t parent_len = path_len - name_len;
 
-    PangoAttribute *pa = pango_attr_weight_new(PANGO_WEIGHT_BOLD);
-    pa->start_index = start_idx;
-    if (pa->start_index > parent_len) {
+    if (start_idx > parent_len) {
         // the matching part is only in the file name
-        pa->start_index -= parent_len;
-        pa->end_index = pa->start_index + needle_len;
-        fsearch_query_match_data_add_highlight(match_data, pa, DATABASE_INDEX_PROPERTY_NAME);
-        return;
+        const uint32_t start = start_idx - parent_len;
+        add_match_highlight(match_data, node, start, start + needle_len, DATABASE_INDEX_PROPERTY_NAME);
     }
-    else if (pa->start_index + needle_len > parent_len) {
+    else if (start_idx + needle_len > parent_len) {
         // the matching part spans across the path and name
-        pa->end_index = G_MAXUINT;
-        fsearch_query_match_data_add_highlight(match_data, pa, DATABASE_INDEX_PROPERTY_PATH);
-        PangoAttribute *pa_name = pango_attr_weight_new(PANGO_WEIGHT_BOLD);
-        pa_name->start_index = 0;
-        pa_name->end_index = pa->start_index + needle_len - parent_len;
-        fsearch_query_match_data_add_highlight(match_data, pa_name, DATABASE_INDEX_PROPERTY_NAME);
-        return;
+        add_match_highlight(match_data, node, start_idx, G_MAXUINT, DATABASE_INDEX_PROPERTY_PATH);
+        add_match_highlight(match_data, node, 0, start_idx + needle_len - parent_len, DATABASE_INDEX_PROPERTY_NAME);
     }
     else {
         // the matching part is only in the path name
-        pa->end_index = pa->start_index + needle_len;
-        fsearch_query_match_data_add_highlight(match_data, pa, DATABASE_INDEX_PROPERTY_PATH);
-        return;
+        add_match_highlight(match_data, node, start_idx, start_idx + needle_len, DATABASE_INDEX_PROPERTY_PATH);
     }
 }
 
@@ -406,13 +431,10 @@ fsearch_query_matcher_highlight_regex(FsearchQueryNode *node, FsearchQueryMatchD
         const uint32_t start_idx = ovector[2 * i];
         const uint32_t end_idx = ovector[2 * i + 1];
         if (!search_in_path) {
-            PangoAttribute *pa = pango_attr_weight_new(PANGO_WEIGHT_BOLD);
-            pa->start_index = start_idx;
-            pa->end_index = end_idx;
-            fsearch_query_match_data_add_highlight(match_data, pa, DATABASE_INDEX_PROPERTY_NAME);
+            add_match_highlight(match_data, node, start_idx, end_idx, DATABASE_INDEX_PROPERTY_NAME);
         }
         else {
-            add_path_highlight(match_data, start_idx, end_idx - start_idx);
+            add_path_highlight(match_data, node, start_idx, end_idx - start_idx);
         }
     }
     return 1;
@@ -441,13 +463,11 @@ fsearch_query_matcher_highlight_ascii(FsearchQueryNode *node, FsearchQueryMatchD
     }
     if (search_in_path) {
         const size_t needle_len = strlen(node->needle);
-        add_path_highlight(match_data, dest - haystack, needle_len);
+        add_path_highlight(match_data, node, dest - haystack, needle_len);
     }
     else {
-        PangoAttribute *pa = pango_attr_weight_new(PANGO_WEIGHT_BOLD);
-        pa->start_index = dest - haystack;
-        pa->end_index = pa->start_index + strlen(node->needle);
-        fsearch_query_match_data_add_highlight(match_data, pa, DATABASE_INDEX_PROPERTY_NAME);
+        const uint32_t start = (uint32_t)(dest - haystack);
+        add_match_highlight(match_data, node, start, start + (uint32_t)strlen(node->needle), DATABASE_INDEX_PROPERTY_NAME);
     }
     return 1;
 }

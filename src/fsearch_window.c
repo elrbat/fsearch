@@ -1278,9 +1278,8 @@ rename_show_error(RenameContext *ctx, const char *message) {
 }
 
 static void
-on_rename_entry_activate(GtkEntry *entry, gpointer user_data) {
-    RenameContext *ctx = user_data;
-    g_autofree char *new_name = g_strdup(gtk_entry_get_text(entry));
+rename_commit(RenameContext *ctx) {
+    g_autofree char *new_name = g_strdup(gtk_entry_get_text(GTK_ENTRY(ctx->entry)));
     g_strstrip(new_name);
 
     if (!strcmp(new_name, ctx->old_name)) {
@@ -1317,6 +1316,22 @@ on_rename_entry_activate(GtkEntry *entry, gpointer user_data) {
         fsearch_media_info_rename(ctx->old_path, new_path);
     }
     fsearch_database_apply_rename(ctx->win->db, ctx->old_path, new_name, ctx->is_dir);
+    gtk_popover_popdown(GTK_POPOVER(ctx->popover));
+}
+
+static void
+on_rename_entry_activate(GtkEntry *entry, gpointer user_data) {
+    rename_commit(user_data);
+}
+
+static void
+on_rename_ok_clicked(GtkButton *button, gpointer user_data) {
+    rename_commit(user_data);
+}
+
+static void
+on_rename_cancel_clicked(GtkButton *button, gpointer user_data) {
+    RenameContext *ctx = user_data;
     gtk_popover_popdown(GTK_POPOVER(ctx->popover));
 }
 
@@ -1372,6 +1387,18 @@ on_listview_rename_requested(FsearchListView *view, gint row_idx, gint x, gint y
     g_signal_connect(ctx->entry, "activate", G_CALLBACK(on_rename_entry_activate), ctx);
     gtk_box_pack_start(GTK_BOX(box), ctx->entry, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), ctx->error_label, FALSE, FALSE, 0);
+
+    // The buttons below the text box
+    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_widget_set_halign(buttons, GTK_ALIGN_END);
+    GtkWidget *cancel_button = gtk_button_new_with_label(_("Cancel"));
+    GtkWidget *ok_button = gtk_button_new_with_label(_("OK"));
+    gtk_style_context_add_class(gtk_widget_get_style_context(ok_button), GTK_STYLE_CLASS_SUGGESTED_ACTION);
+    g_signal_connect(cancel_button, "clicked", G_CALLBACK(on_rename_cancel_clicked), ctx);
+    g_signal_connect(ok_button, "clicked", G_CALLBACK(on_rename_ok_clicked), ctx);
+    gtk_box_pack_start(GTK_BOX(buttons), cancel_button, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(buttons), ok_button, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 0);
     gtk_widget_show_all(box);
     gtk_popover_popup(GTK_POPOVER(ctx->popover));
 

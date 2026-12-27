@@ -539,3 +539,31 @@ fsearch_query_node_new(const char *search_term, FsearchQueryFlags flags) {
     }
     return res;
 }
+
+static void
+assign_highlight_colors(GNode *node, guint *next_color, bool negated) {
+    if (!node || !node->data) {
+        return;
+    }
+    FsearchQueryNode *n = node->data;
+    if (n->type == FSEARCH_QUERY_NODE_TYPE_OPERATOR) {
+        const bool is_not = n->operator == FSEARCH_QUERY_NODE_OPERATOR_NOT;
+        for (GNode *child = node->children; child; child = child->next) {
+            assign_highlight_colors(child, next_color, negated || is_not);
+        }
+        return;
+    }
+    if (negated || !n->highlight_func) {
+        return;
+    }
+    // Only words which search in names and paths show their match with a color
+    if (n->highlight_func == fsearch_query_matcher_highlight_ascii || n->highlight_func == fsearch_query_matcher_highlight_regex) {
+        n->highlight_color = (uint8_t)((*next_color)++ % FSEARCH_QUERY_NUM_HIGHLIGHT_COLORS + 1);
+    }
+}
+
+void
+fsearch_query_node_tree_assign_highlight_colors(GNode *tree) {
+    guint next_color = 0;
+    assign_highlight_colors(tree, &next_color, false);
+}

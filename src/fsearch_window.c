@@ -1206,7 +1206,7 @@ create_search_examples_menu(FsearchApplicationWindow *win) {
     } examples[] = {
         {N_("Images: JPG or PNG"), "ext:jpg;png"},
         {N_("Large MP4 videos"), "ext:mp4 size:>1gb"},
-        {N_("PDF files using RegEx"), "file:regex:\".+\\\\.pdf$\\""},
+        {N_("PDF files using RegEx"), "file:regex:\".+\\.pdf$\""},
         {N_("Files modified last month"), "dm:lastmonth"},
         {N_("Exclude temporary files"), "NOT ext:tmp"},
         {N_("Group alternatives with OR"), "(mum OR dad) ext:jpg;png"},

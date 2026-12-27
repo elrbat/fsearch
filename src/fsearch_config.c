@@ -224,7 +224,7 @@ static const FsearchKeyData EXCLUDE_KEYS[] = {
 };
 
 static const char *config_file_name = "fsearch.conf";
-static const char *config_folder_name = "fsearch-dev";
+static const char *config_folder_name = "fsearch";
 
 void
 config_build_dir(char *path, size_t len) {

@@ -1086,8 +1086,14 @@ on_saved_search_activated(GtkMenuItem *item, gpointer user_data) {
 }
 
 static GtkWidget *
-create_saved_search_menu(FsearchApplicationWindow *win, const char *list, const char *empty_text) {
+create_saved_search_menu(FsearchApplicationWindow *win, const char *list, const char *empty_text, gboolean favorites) {
     GtkWidget *menu = gtk_menu_new();
+    if (favorites) {
+        GtkWidget *manage = gtk_menu_item_new_with_label(_("Add / remove current search"));
+        g_signal_connect(manage, "activate", G_CALLBACK(on_favorite_search_toggled), win);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), manage);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    }
     if (!list || !*list) {
         GtkWidget *empty = gtk_menu_item_new_with_label(empty_text);
         gtk_widget_set_sensitive(empty, FALSE);
@@ -1110,8 +1116,8 @@ create_saved_search_menu(FsearchApplicationWindow *win, const char *list, const 
 static void
 refresh_saved_search_menus(FsearchApplicationWindow *win) {
     FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
-    GtkWidget *history_menu = create_saved_search_menu(win, config->search_history, _("No recent searches"));
-    GtkWidget *favorites_menu = create_saved_search_menu(win, config->favorite_searches, _("No favorite searches"));
+    GtkWidget *history_menu = create_saved_search_menu(win, config->search_history, _("No recent searches"), FALSE);
+    GtkWidget *favorites_menu = create_saved_search_menu(win, config->favorite_searches, _("No favorite searches"), TRUE);
     gtk_menu_button_set_popup(GTK_MENU_BUTTON(win->history_button), history_menu);
     gtk_menu_button_set_popup(GTK_MENU_BUTTON(win->favorites_button), favorites_menu);
 }

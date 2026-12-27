@@ -193,12 +193,11 @@ append_query_clause(const char *base, const char *clause) {
 
 static void
 on_search_query_item_activated(GtkMenuItem *item, gpointer user_data) {
-    GtkEntry *search_entry = GTK_ENTRY(user_data);
+    FsearchApplicationWindow *win = FSEARCH_APPLICATION_WINDOW(gtk_widget_get_toplevel(GTK_WIDGET(user_data)));
     const char *query = g_object_get_data(G_OBJECT(item), "fsearch-query");
     if (query) {
-        gtk_entry_set_text(search_entry, query);
-        gtk_editable_set_position(GTK_EDITABLE(search_entry), -1);
-        gtk_widget_grab_focus(GTK_WIDGET(search_entry));
+        fsearch_application_window_set_search_query(win, query);
+        gtk_widget_grab_focus(GTK_WIDGET(fsearch_application_window_get_search_entry(win)));
     }
 }
 
@@ -219,8 +218,10 @@ append_context_search_items(GtkWidget *menu, GtkWidget *list_view, FsearchDataba
 
     GtkWidget *toplevel = gtk_widget_get_toplevel(list_view);
     if (!FSEARCH_IS_APPLICATION_WINDOW(toplevel)) return;
-    GtkEntry *search_entry = fsearch_application_window_get_search_entry(FSEARCH_APPLICATION_WINDOW(toplevel));
+    FsearchApplicationWindow *win = FSEARCH_APPLICATION_WINDOW(toplevel);
+    GtkEntry *search_entry = fsearch_application_window_get_search_entry(win);
     const char *current_query = gtk_entry_get_text(search_entry);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
 
     g_autoptr(GString) folder_path = db_entry_is_folder(ctx.entry)
                                         ? db_entry_get_path_full(ctx.entry)

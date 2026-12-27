@@ -397,13 +397,13 @@ on_thumbnail_ready(GObject *source, GAsyncResult *res, gpointer user_data) {
         g_autoptr(GFile) thumbnail_file = g_file_new_for_path(thumbnail_path);
         icon = G_ICON(g_file_icon_new(thumbnail_file));
     }
-    else if (is_video_content_type(content_type)) {
+    else {
+        // The filename was already recognized as a video before queuing this request.
+        // Cache the fallback too, so missing system thumbnails are not queried on every redraw.
         icon = get_video_placeholder_icon();
     }
 
-    if (icon) {
-        g_hash_table_insert(view->thumbnail_cache, g_strdup(ctx->path), icon);
-    }
+    g_hash_table_insert(view->thumbnail_cache, g_strdup(ctx->path), icon);
     fsearch_list_view_redraw_row(view->list_view, ctx->idx);
     g_clear_pointer(&ctx, icon_load_free);
 }

@@ -1247,7 +1247,7 @@ create_views_menu(FsearchApplicationWindow *win, const char *saved_views) {
         for (guint i = 0; lines[i]; ++i) {
             char *separator = strchr(lines[i], '=');
             if (!separator) continue;
-            *separator = '\\0';
+            *separator = '\0';
             GtkWidget *item = gtk_menu_item_new_with_label(lines[i]);
             g_object_set_data_full(G_OBJECT(item), "fsearch-layout", g_strdup(separator + 1), g_free);
             g_signal_connect(item, "activate", G_CALLBACK(on_saved_view_activated), win);

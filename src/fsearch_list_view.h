@@ -167,6 +167,9 @@ fsearch_list_view_set_cursor(FsearchListView *view, int row_idx);
 void
 fsearch_list_view_set_single_click_activate(FsearchListView *view, gboolean value);
 
+void
+fsearch_list_view_set_row_height_mode(FsearchListView *view, int mode);
+
 int
 fsearch_list_view_get_sort_order(FsearchListView *view);
 

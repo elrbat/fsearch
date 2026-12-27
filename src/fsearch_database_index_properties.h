@@ -71,6 +71,8 @@ typedef enum {
     DATABASE_INDEX_PROPERTY_FPS,
     // Not a property of the files: the column with the check boxes to select rows
     DATABASE_INDEX_PROPERTY_CHECKBOX,
+    // UI-only column; keep appended to preserve existing property values.
+    DATABASE_INDEX_PROPERTY_THUMBNAIL,
     NUM_DATABASE_INDEX_PROPERTIES,
 } FsearchDatabaseIndexProperty;
 
@@ -144,6 +146,8 @@ fsearch_database_index_property_to_string(FsearchDatabaseIndexProperty property)
         return "fps";
     case DATABASE_INDEX_PROPERTY_CHECKBOX:
         return "checkbox";
+    case DATABASE_INDEX_PROPERTY_THUMBNAIL:
+        return "thumbnail";
     case NUM_DATABASE_INDEX_PROPERTIES:
         break;
     }

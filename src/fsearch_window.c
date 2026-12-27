@@ -2340,6 +2340,17 @@ fsearch_application_window_get_search_entry(FsearchApplicationWindow *self) {
     return GTK_ENTRY(self->search_entry);
 }
 
+void
+fsearch_application_window_set_search_query(FsearchApplicationWindow *self, const char *query) {
+    g_assert(FSEARCH_IS_APPLICATION_WINDOW(self));
+    gtk_entry_set_text(GTK_ENTRY(self->search_entry), query ? query : "");
+    gtk_editable_set_position(GTK_EDITABLE(self->search_entry), -1);
+    FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+    if (!config->search_as_you_type) {
+        perform_search(self);
+    }
+}
+
 FsearchStatusbar *
 fsearch_application_window_get_statusbar(FsearchApplicationWindow *self) {
     g_assert(FSEARCH_IS_APPLICATION_WINDOW(self));

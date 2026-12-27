@@ -6,24 +6,24 @@ arch=('x86_64')
 url='https://github.com/elrbat/fsearch'
 license=('GPL-2.0-or-later')
 depends=('gtk3' 'glib2' 'ffmpeg' 'sqlite' 'pcre2' 'icu')
-makedepends=('meson' 'ninja' 'gettext' 'itstool' 'appstream' 'desktop-file-utils' 'pkgconf')
+makedepends=('git' 'meson' 'ninja' 'gettext' 'itstool' 'appstream' 'desktop-file-utils' 'pkgconf')
 provides=()
 conflicts=()
-source=()
-sha256sums=()
+source=("$pkgname::git+https://github.com/elrbat/fsearch.git#commit=1be48a86ea1c39c013a3d2b861ff8a903a8ee5a5")
+sha256sums=('SKIP')
 
 build() {
-  meson setup "$srcdir/build" "$startdir" \
+  meson setup "$srcdir/$pkgname/build" "$srcdir/$pkgname" \
     --prefix=/usr \
     --buildtype=release \
     -Dchannel=AUR-devel
-  meson compile -C "$srcdir/build"
+  meson compile -C "$srcdir/$pkgname/build"
 }
 
 check() {
-  meson test -C "$srcdir/build" --print-errorlogs
+  meson test -C "$srcdir/$pkgname/build" --print-errorlogs
 }
 
 package() {
-  DESTDIR="$pkgdir" meson install -C "$srcdir/build" --no-rebuild
+  DESTDIR="$pkgdir" meson install -C "$srcdir/$pkgname/build" --no-rebuild
 }

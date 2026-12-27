@@ -177,15 +177,14 @@ capture_first_selected_entry(FsearchDatabaseEntry *entry, gpointer user_data) {
 
 static char *
 quote_query_value(const char *value) {
-    GString *quoted = g_string_new("\\"");
+    GString *quoted = g_string_new("\"");
     for (const char *p = value; p && *p; ++p) {
-        if (*p == '\\\\' || *p == '"') g_string_append_c(quoted, '\\\\');
+        if (*p == '\\' || *p == '"') g_string_append_c(quoted, '\\');
         g_string_append_c(quoted, *p);
     }
     g_string_append_c(quoted, '"');
     return g_string_free(quoted, FALSE);
 }
-
 static char *
 append_query_clause(const char *base, const char *clause) {
     if (base && *base) return g_strdup_printf("%s %s", base, clause);

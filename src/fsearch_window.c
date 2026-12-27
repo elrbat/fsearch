@@ -1121,8 +1121,9 @@ record_search(FsearchApplicationWindow *win) {
     const char *query = gtk_entry_get_text(GTK_ENTRY(win->search_entry));
     if (!query || !*query) return;
     FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+    char *updated = string_list_prepend_unique(config->search_history, query, 30);
     g_free(config->search_history);
-    config->search_history = string_list_prepend_unique(config->search_history, query, 30);
+    config->search_history = updated;
     refresh_saved_search_menus(win);
     config_save(config);
 }

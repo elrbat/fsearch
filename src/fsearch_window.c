@@ -1042,6 +1042,12 @@ on_fsearch_list_view_row_activated(FsearchListView *view, FsearchDatabaseIndexPr
     fsearch_window_action_open_row(self, (uint32_t)row_idx, launch_folder);
 }
 
+static void
+on_favorite_search_toggled(GtkWidget *widget, gpointer user_data);
+
+static GtkWidget *
+create_views_menu(FsearchApplicationWindow *win, const char *saved_views);
+
 static gboolean
 string_list_contains(const char *list, const char *value) {
     if (!list || !*list || !value || !*value) {
@@ -1253,12 +1259,11 @@ create_views_menu(FsearchApplicationWindow *win, const char *saved_views) {
 }
 
 static void
-refresh_saved_search_menus(FsearchApplicationWindow *win) {
+on_search_entry_changed(GtkEntry *entry, gpointer user_data) {
     FsearchApplicationWindow *win = user_data;
     g_assert(FSEARCH_IS_APPLICATION_WINDOW(win));
 
     FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
-
     if (config->search_as_you_type) {
         perform_search(win);
     }

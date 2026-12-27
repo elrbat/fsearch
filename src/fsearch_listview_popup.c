@@ -25,6 +25,7 @@
 
 #include "fsearch.h"
 #include "fsearch_listview_popup.h"
+#include "fsearch_window.h"
 
 static void
 add_file_properties_entry(GtkBuilder *builder) {
@@ -164,6 +165,93 @@ fill_open_with_menu(GtkBuilder *builder, FsearchDatabase *db, uint32_t view_id) 
     g_menu_append_item(menu_mime, open_with_item);
 }
 
+typedef struct {
+    FsearchDatabaseEntry *entry;
+} FirstSelectedEntry;
+
+static void
+capture_first_selected_entry(FsearchDatabaseEntry *entry, gpointer user_data) {
+    FirstSelectedEntry *ctx = user_data;
+    if (!ctx->entry) ctx->entry = entry;
+}
+
+static char *
+quote_query_value(const char *value) {
+    GString *quoted = g_string_new("\\"");
+    for (const char *p = value; p && *p; ++p) {
+        if (*p == '\\\\' || *p == '"') g_string_append_c(quoted, '\\\\');
+        g_string_append_c(quoted, *p);
+    }
+    g_string_append_c(quoted, '"');
+    return g_string_free(quoted, FALSE);
+}
+
+static char *
+append_query_clause(const char *base, const char *clause) {
+    if (base && *base) return g_strdup_printf("%s %s", base, clause);
+    return g_strdup(clause);
+}
+
+static void
+on_search_query_item_activated(GtkMenuItem *item, gpointer user_data) {
+    GtkEntry *search_entry = GTK_ENTRY(user_data);
+    const char *query = g_object_get_data(G_OBJECT(item), "fsearch-query");
+    if (query) {
+        gtk_entry_set_text(search_entry, query);
+        gtk_editable_set_position(GTK_EDITABLE(search_entry), -1);
+        gtk_widget_grab_focus(GTK_WIDGET(search_entry));
+    }
+}
+
+static void
+append_search_query_item(GtkWidget *menu, GtkEntry *search_entry, const char *label, char *query) {
+    if (!query) return;
+    GtkWidget *item = gtk_menu_item_new_with_label(label);
+    g_object_set_data_full(G_OBJECT(item), "fsearch-query", query, g_free);
+    g_signal_connect(item, "activate", G_CALLBACK(on_search_query_item_activated), search_entry);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+}
+
+static void
+append_context_search_items(GtkWidget *menu, GtkWidget *list_view, FsearchDatabase *db, uint32_t view_id) {
+    FirstSelectedEntry ctx = {};
+    fsearch_database_selection_foreach(db, view_id, capture_first_selected_entry, &ctx);
+    if (!ctx.entry) return;
+
+    GtkWidget *toplevel = gtk_widget_get_toplevel(list_view);
+    if (!FSEARCH_IS_APPLICATION_WINDOW(toplevel)) return;
+    GtkEntry *search_entry = fsearch_application_window_get_search_entry(FSEARCH_APPLICATION_WINDOW(toplevel));
+    const char *current_query = gtk_entry_get_text(search_entry);
+
+    g_autoptr(GString) folder_path = db_entry_is_folder(ctx.entry)
+                                        ? db_entry_get_path_full(ctx.entry)
+                                        : db_entry_get_path(ctx.entry);
+    if (folder_path && folder_path->len) {
+        g_autofree char *quoted_path = quote_query_value(folder_path->str);
+        g_autofree char *folder_clause = g_strdup_printf("parent:%s", quoted_path);
+        append_search_query_item(menu,
+                                 search_entry,
+                                 _("Search in this folder"),
+                                 append_query_clause(current_query, folder_clause));
+    }
+
+    if (db_entry_is_file(ctx.entry)) {
+        const char *extension = db_entry_get_extension(ctx.entry);
+        if (extension && *extension) {
+            g_autofree char *extension_clause = g_strdup_printf("ext:%s", extension);
+            append_search_query_item(menu,
+                                     search_entry,
+                                     _("Find files with this extension"),
+                                     append_query_clause(current_query, extension_clause));
+            g_autofree char *exclude_clause = g_strdup_printf("NOT ext:%s", extension);
+            append_search_query_item(menu,
+                                     search_entry,
+                                     _("Exclude this extension"),
+                                     append_query_clause(current_query, exclude_clause));
+        }
+    }
+}
+
 gboolean
 listview_popup_menu(GtkWidget *widget, FsearchDatabase *db, uint32_t view_id) {
     g_autoptr(GtkBuilder) builder = gtk_builder_new_from_resource("/io/github/cboxdoerfer/fsearch/ui/menus.ui");
@@ -173,6 +261,9 @@ listview_popup_menu(GtkWidget *widget, FsearchDatabase *db, uint32_t view_id) {
 
     GMenu *menu_root = G_MENU(gtk_builder_get_object(builder, "fsearch_listview_popup_menu"));
     GtkWidget *menu_widget = gtk_menu_new_from_model(G_MENU_MODEL(menu_root));
+
+    append_context_search_items(menu_widget, widget, db, view_id);
+    gtk_widget_show_all(menu_widget);
 
     gtk_menu_attach_to_widget(GTK_MENU(menu_widget), GTK_WIDGET(widget), NULL);
     gtk_menu_popup_at_pointer(GTK_MENU(menu_widget), NULL);

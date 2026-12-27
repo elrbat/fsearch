@@ -460,7 +460,7 @@ fsearch_application_startup(GApplication *app) {
         config_load_default(self->config);
     }
 
-    g_autofree char *db_file_path = g_build_filename(g_get_user_data_dir(), APP_DATA_DIR, "fsearch.db", NULL);
+    g_autofree char *db_file_path = g_build_filename(g_get_user_data_dir(), "fsearch-dev", "fsearch.db", NULL);
     g_autoptr(GFile) db_file = g_file_new_for_path(db_file_path);
     self->db = fsearch_database_new(g_steal_pointer(&db_file), self->config->includes, self->config->excludes);
     self->db_state = FSEARCH_DATABASE_STATE_IDLE;
@@ -757,7 +757,7 @@ database_scan_in_local_instance() {
         return EXIT_FAILURE;
     }
 
-    g_autofree char *db_file_path = g_build_filename(g_get_user_data_dir(), APP_DATA_DIR, "fsearch.db", NULL);
+    g_autofree char *db_file_path = g_build_filename(g_get_user_data_dir(), "fsearch-dev", "fsearch.db", NULL);
     g_autoptr(GFile) db_file = g_file_new_for_path(db_file_path);
     g_autoptr(FsearchDatabase) db = fsearch_database_new(g_steal_pointer(&db_file), config->includes, config->excludes);
     FsearchResult result = fsearch_database_rescan_blocking(db);
@@ -881,7 +881,7 @@ char *
 fsearch_application_get_database_file_path() {
     GString *file_path = g_string_new(g_get_user_data_dir());
     g_string_append_c(file_path, G_DIR_SEPARATOR);
-    g_string_append(file_path, APP_DATA_DIR);
+    g_string_append(file_path, "fsearch-dev");
     g_string_append_c(file_path, G_DIR_SEPARATOR);
     g_string_append(file_path, "fsearch.db");
 
@@ -892,7 +892,7 @@ char *
 fsearch_application_get_database_dir() {
     GString *db_dir = g_string_new(g_get_user_data_dir());
     g_string_append_c(db_dir, G_DIR_SEPARATOR);
-    g_string_append(db_dir, APP_DATA_DIR);
+    g_string_append(db_dir, "fsearch-dev");
     return g_string_free(db_dir, FALSE);
 }
 

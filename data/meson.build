@@ -1,11 +1,14 @@
-install_man('fsearch.1')
+install_man('fsearch.1', rename: 'fsearch-dev.1')
 
 install_data('io.github.cboxdoerfer.FSearch.svg',
-  install_dir: join_paths(get_option('datadir'), 'icons', 'hicolor', 'scalable', 'apps'))
+  install_dir: join_paths(get_option('datadir'), 'icons', 'hicolor', 'scalable', 'apps'),
+  rename: '@0@.svg'.format(app_id))
 
 
 desktop_file_in_config = configuration_data()
 desktop_file_in_config.set('app_id', app_id)
+desktop_file_in_config.set('binary', 'fsearch-dev')
+desktop_file_in_config.set('display_name', 'FSearch Development')
 desktop_file_in = configure_file(
           input: 'io.github.cboxdoerfer.FSearch.desktop.in.in',
          output: '@0@.desktop.in'.format(app_id),
@@ -31,7 +34,7 @@ endif
 
 metainfo_file = i18n.merge_file(
   input: 'io.github.cboxdoerfer.FSearch.metainfo.xml.in',
-  output: 'io.github.cboxdoerfer.FSearch.metainfo.xml',
+  output: '@0@.metainfo.xml'.format(app_id),
   type: 'xml',
   po_dir: join_paths(meson.source_root(), 'po'),
   install: true,

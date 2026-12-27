@@ -151,7 +151,7 @@ action_online_help_activated(GSimpleAction *action, GVariant *parameter, gpointe
 
 static void
 action_help_activated(GSimpleAction *action, GVariant *parameter, gpointer app) {
-    show_url(app, "help:fsearch");
+    show_url(app, "help:fsearch-dev");
 }
 
 static void
@@ -757,7 +757,7 @@ database_scan_in_local_instance() {
         return EXIT_FAILURE;
     }
 
-    g_autofree char *db_file_path = g_build_filename(g_get_user_data_dir(), "fsearch", "fsearch.db", NULL);
+    g_autofree char *db_file_path = g_build_filename(g_get_user_data_dir(), APP_DATA_DIR, "fsearch.db", NULL);
     g_autoptr(GFile) db_file = g_file_new_for_path(db_file_path);
     g_autoptr(FsearchDatabase) db = fsearch_database_new(g_steal_pointer(&db_file), config->includes, config->excludes);
     FsearchResult result = fsearch_database_rescan_blocking(db);

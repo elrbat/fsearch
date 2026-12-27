@@ -20,7 +20,7 @@ jobs:
       - name: Install Arch build dependencies
         run: |
           pacman -Syu --noconfirm
-          pacman -S --noconfirm --needed base-devel meson ninja gtk3 glib2 glib2-devel ffmpeg sqlite pcre2 icu gettext itstool appstream desktop-file-utils pkgconf
+          pacman -S --noconfirm --needed base-devel git meson ninja gtk3 glib2 glib2-devel ffmpeg sqlite pcre2 icu gettext itstool appstream desktop-file-utils pkgconf
 
       - name: Build, test and package
         run: |

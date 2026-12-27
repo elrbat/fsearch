@@ -12,6 +12,13 @@ conflicts=()
 source=("$pkgname::git+https://github.com/elrbat/fsearch.git#commit=ae642aef0a34b5158c0468c0f7cb035ea95ee923")
 sha256sums=('SKIP')
 
+prepare() {
+  cd "$srcdir/$pkgname"
+  git checkout --detach ae642aef0a34b5158c0468c0f7cb035ea95ee923
+  grep -Fq 'config_folder_name = "fsearch-dev"' src/fsearch_config.c
+  grep -Fq 'data_folder_name = "fsearch-dev"' src/fsearch_file_utils.c
+}
+
 build() {
   meson setup "$srcdir/$pkgname/build" "$srcdir/$pkgname" \
     --prefix=/usr \
@@ -22,6 +29,7 @@ build() {
 
 check() {
   meson test -C "$srcdir/$pkgname/build" --print-errorlogs
+  strings "$srcdir/$pkgname/build/src/fsearch-dev" | grep -Fxq 'fsearch-dev'
 }
 
 package() {

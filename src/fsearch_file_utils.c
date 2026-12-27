@@ -39,7 +39,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-const char *data_folder_name = APP_DATA_DIR;
+const char *data_folder_name = "fsearch-dev";
 
 #if !defined(__MACH__)
 static void

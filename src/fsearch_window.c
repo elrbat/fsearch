@@ -1046,7 +1046,7 @@ string_list_contains(const char *list, const char *value) {
     if (!list || !*list || !value || !*value) {
         return FALSE;
     }
-    g_auto(GStrv) items = g_strsplit(list, "\\n", -1);
+    g_auto(GStrv) items = g_strsplit(list, "\n", -1);
     for (guint i = 0; items[i]; ++i) {
         if (g_strcmp0(items[i], value) == 0) {
             return TRUE;
@@ -1060,10 +1060,10 @@ string_list_prepend_unique(const char *list, const char *value, guint limit) {
     GString *result = g_string_new(value);
     guint count = 1;
     if (list && *list) {
-        g_auto(GStrv) items = g_strsplit(list, "\\n", -1);
+        g_auto(GStrv) items = g_strsplit(list, "\n", -1);
         for (guint i = 0; items[i] && count < limit; ++i) {
             if (*items[i] && g_strcmp0(items[i], value) != 0) {
-                g_string_append_c(result, '\\n');
+                g_string_append_c(result, '\n');
                 g_string_append(result, items[i]);
                 ++count;
             }
@@ -1101,7 +1101,7 @@ create_saved_search_menu(FsearchApplicationWindow *win, const char *list, const 
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), empty);
     }
     else {
-        g_auto(GStrv) items = g_strsplit(list, "\\n", -1);
+        g_auto(GStrv) items = g_strsplit(list, "\n", -1);
         for (guint i = 0; items[i]; ++i) {
             if (!*items[i]) continue;
             GtkWidget *item = gtk_menu_item_new_with_label(items[i]);
@@ -1144,11 +1144,11 @@ on_favorite_search_toggled(GtkWidget *widget, gpointer user_data) {
     if (!query || !*query) return;
     FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
     if (string_list_contains(config->favorite_searches, query)) {
-        g_auto(GStrv) items = g_strsplit(config->favorite_searches, "\\n", -1);
+        g_auto(GStrv) items = g_strsplit(config->favorite_searches, "\n", -1);
         GString *remaining = g_string_new(NULL);
         for (guint i = 0; items[i]; ++i) {
             if (*items[i] && g_strcmp0(items[i], query) != 0) {
-                if (remaining->len) g_string_append_c(remaining, '\\n');
+                if (remaining->len) g_string_append_c(remaining, '\n');
                 g_string_append(remaining, items[i]);
             }
         }
@@ -1179,19 +1179,19 @@ on_save_view_dialog_response(GtkDialog *dialog, gint response, gpointer user_dat
     if (response == GTK_RESPONSE_ACCEPT) {
         GtkWidget *entry = g_object_get_data(G_OBJECT(dialog), "fsearch-name-entry");
         const char *name = gtk_entry_get_text(GTK_ENTRY(entry));
-        if (name && *name && !strpbrk(name, "=\\n")) {
+        if (name && *name && !strpbrk(name, "=\n")) {
             FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
             g_autofree char *layout = fsearch_list_view_serialize_columns(win->result_view->list_view);
             g_autofree char *record = g_strdup_printf("%s=%s", name, layout);
             GString *updated = g_string_new(record);
             if (config->saved_views && *config->saved_views) {
-                g_auto(GStrv) lines = g_strsplit(config->saved_views, "\\n", -1);
+                g_auto(GStrv) lines = g_strsplit(config->saved_views, "\n", -1);
                 for (guint i = 0; lines[i]; ++i) {
                     if (!*lines[i]) continue;
                     char *separator = strchr(lines[i], '=');
                     if (separator && (gsize)(separator - lines[i]) == strlen(name)
                         && strncmp(lines[i], name, strlen(name)) == 0) continue;
-                    g_string_append_c(updated, '\\n');
+                    g_string_append_c(updated, '\n');
                     g_string_append(updated, lines[i]);
                 }
             }
@@ -1236,7 +1236,7 @@ create_views_menu(FsearchApplicationWindow *win, const char *saved_views) {
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), save);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
     if (saved_views && *saved_views) {
-        g_auto(GStrv) lines = g_strsplit(saved_views, "\\n", -1);
+        g_auto(GStrv) lines = g_strsplit(saved_views, "\n", -1);
         for (guint i = 0; lines[i]; ++i) {
             char *separator = strchr(lines[i], '=');
             if (!separator) continue;

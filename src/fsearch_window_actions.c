@@ -812,6 +812,12 @@ show_export_message(FsearchApplicationWindow *win, GtkMessageType type, const ch
 
 static void
 export_results_to_path(FsearchApplicationWindow *win, const char *path) {
+    const guint selected = fsearch_application_window_get_num_selected(win);
+    if (selected == 0) {
+        show_export_message(win, GTK_MESSAGE_INFO, _("Select at least one result to export."), NULL);
+        return;
+    }
+
     g_autoptr(GFile) file = g_file_new_for_path(path);
     g_autoptr(GError) error = NULL;
     FsearchExportWriter *writer = fsearch_export_writer_new(file, fsearch_export_format_from_filename(path), &error);

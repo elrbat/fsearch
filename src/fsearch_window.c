@@ -37,6 +37,7 @@
 #include "fsearch_window.h"
 #include "fsearch_window_actions.h"
 #include <glib/gi18n.h>
+#include <string.h>
 
 // Searches which only count results use view ids above this value, followed by the window id and a slot
 #define PROBE_VIEW_ID_BASE 0x40000000u

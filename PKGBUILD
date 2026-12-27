@@ -9,7 +9,7 @@ depends=('gtk3' 'glib2' 'ffmpeg' 'sqlite' 'pcre2' 'icu')
 makedepends=('git' 'meson' 'ninja' 'gettext' 'itstool' 'appstream' 'desktop-file-utils' 'pkgconf')
 provides=()
 conflicts=()
-source=("$pkgname::git+https://github.com/elrbat/fsearch.git#commit=1be48a86ea1c39c013a3d2b861ff8a903a8ee5a5")
+source=("$pkgname::git+https://github.com/elrbat/fsearch.git#commit=ae642aef0a34b5158c0468c0f7cb035ea95ee923")
 sha256sums=('SKIP')
 
 build() {

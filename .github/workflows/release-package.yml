@@ -20,13 +20,61 @@ jobs:
       - name: Install Arch build dependencies
         run: |
           pacman -Syu --noconfirm
-          pacman -S --noconfirm --needed base-devel git meson ninja gtk3 glib2 glib2-devel ffmpeg sqlite pcre2 icu gettext itstool appstream desktop-file-utils pkgconf
+          pacman -S --noconfirm --needed base-devel git meson ninja gtk3 glib2 glib2-devel ffmpeg sqlite pcre2 icu gettext itstool appstream desktop-file-utils pkgconf dbus xorg-server-xvfb xorg-xauth xorg-xdpyinfo
 
       - name: Build, test and package
         run: |
           useradd --create-home builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
           su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE' && makepkg --nodeps --noconfirm --cleanbuild"
+
+      - name: Install package and verify side-by-side runtime isolation
+        run: |
+          pacman -U --noconfirm ./fsearch-dev-0.4.0-1-x86_64.pkg.tar.zst
+          pacman -Q fsearch-dev
+          test -x /usr/bin/fsearch-dev
+          test -f /usr/share/applications/io.github.elrbat.FSearch.Development.desktop
+          test -f /usr/share/metainfo/io.github.elrbat.FSearch.Development.metainfo.xml
+
+          smoke_root="$(mktemp -d)"
+          trap 'rm -rf "$smoke_root"' EXIT
+          mkdir -p "$smoke_root/home" "$smoke_root/config/fsearch" "$smoke_root/data/fsearch"
+          printf 'stable-config-sentinel\n' > "$smoke_root/config/fsearch/fsearch.conf"
+          printf 'stable-database-sentinel\n' > "$smoke_root/data/fsearch/fsearch.db"
+
+          export SMOKE_ROOT="$smoke_root"
+          dbus-run-session -- bash -euo pipefail -c '
+            export HOME="$SMOKE_ROOT/home"
+            export XDG_CONFIG_HOME="$SMOKE_ROOT/config"
+            export XDG_DATA_HOME="$SMOKE_ROOT/data"
+            export XDG_STATE_HOME="$SMOKE_ROOT/state"
+
+            Xvfb :99 -screen 0 1280x800x24 &
+            xvfb_pid=$!
+            trap "kill $xvfb_pid 2>/dev/null || true" EXIT
+            for attempt in $(seq 1 30); do
+              if xdpyinfo -display :99 >/dev/null 2>&1; then
+                break
+              fi
+              sleep 0.2
+            done
+            xdpyinfo -display :99 >/dev/null
+
+            set +e
+            DISPLAY=:99 timeout --signal=TERM --kill-after=2s 8s /usr/bin/fsearch-dev > "$SMOKE_ROOT/launch.log" 2>&1
+            launch_status=$?
+            set -e
+            if [[ "$launch_status" -ne 0 && "$launch_status" -ne 124 ]]; then
+              cat "$SMOKE_ROOT/launch.log"
+              exit "$launch_status"
+            fi
+
+            test -d "$XDG_CONFIG_HOME/fsearch-dev/fsearch"
+            test -d "$XDG_DATA_HOME/fsearch-dev/fsearch"
+            test ! -e "$XDG_CONFIG_HOME/fsearch-dev/fsearch-dev"
+            test "$(cat "$XDG_CONFIG_HOME/fsearch/fsearch.conf")" = "stable-config-sentinel"
+            test "$(cat "$XDG_DATA_HOME/fsearch/fsearch.db")" = "stable-database-sentinel"
+          '
 
       - name: Upload installable Arch package
         uses: actions/upload-artifact@v4

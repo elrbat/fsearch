@@ -1118,6 +1118,13 @@ add_columns(FsearchListView *view, FsearchConfig *config) {
                                                                        FALSE,
                                                                        64);
     fsearch_list_view_column_set_tooltip(checkbox_col, _("Check boxes to select rows. Click here to select or unselect all."));
+    FsearchListViewColumn *thumbnail_col = fsearch_list_view_column_new(DATABASE_INDEX_PROPERTY_THUMBNAIL,
+                                                                        _("Thumbnail"),
+                                                                        PANGO_ALIGN_CENTER,
+                                                                        PANGO_ELLIPSIZE_NONE,
+                                                                        TRUE,
+                                                                        FALSE,
+                                                                        64);
     FsearchListViewColumn *name_col = fsearch_list_view_column_new(DATABASE_INDEX_PROPERTY_NAME,
                                                                    _("Name"),
                                                                    PANGO_ALIGN_LEFT,
@@ -1204,6 +1211,7 @@ add_columns(FsearchListView *view, FsearchConfig *config) {
                                                                       restore ? config->modified_column_width : 125);
 
     fsearch_list_view_append_column(FSEARCH_LIST_VIEW(view), checkbox_col);
+    fsearch_list_view_append_column(FSEARCH_LIST_VIEW(view), thumbnail_col);
     fsearch_list_view_append_column(FSEARCH_LIST_VIEW(view), name_col);
     fsearch_list_view_append_column(FSEARCH_LIST_VIEW(view), path_col);
     fsearch_list_view_append_column(FSEARCH_LIST_VIEW(view), ext_col);

@@ -1,4 +1,5 @@
 #include "fsearch_list_view.h"
+#include "fsearch_database_index_properties.h"
 
 #include <cairo.h>
 #include <gdk/gdk.h>

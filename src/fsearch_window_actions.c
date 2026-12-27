@@ -819,7 +819,8 @@ export_results_to_path(FsearchApplicationWindow *win, const char *path) {
         show_export_message(win, GTK_MESSAGE_ERROR, _("The results couldn't be exported"), error ? error->message : NULL);
         return;
     }
-    fsearch_application_window_results_foreach(win, fsearch_export_writer_add_entry, writer);
+    // Export only the rows explicitly selected by the user, never the entire search result set.
+    fsearch_application_window_selection_for_each(win, fsearch_export_writer_add_entry, writer);
     const uint32_t num_written = fsearch_export_writer_get_num_written(writer);
     if (!fsearch_export_writer_close(writer, &error)) {
         show_export_message(win, GTK_MESSAGE_ERROR, _("The results couldn't be exported"), error ? error->message : NULL);

@@ -71,6 +71,8 @@ struct _FsearchApplicationWindow {
 
     GtkWidget *filter_panel;
     GtkWidget *filter_panel_button;
+    GtkWidget *history_button;
+    GtkWidget *favorites_button;
     // Reading the media info of all videos in the results: 1 = searching without the media conditions,
     // 2 = sorting by duration (which reads the files), 0 = not analyzing
     int analysis_stage;
@@ -1038,6 +1040,120 @@ on_fsearch_list_view_row_activated(FsearchListView *view, FsearchDatabaseIndexPr
     fsearch_window_action_open_row(self, (uint32_t)row_idx, launch_folder);
 }
 
+static gboolean
+string_list_contains(const char *list, const char *value) {
+    if (!list || !*list || !value || !*value) {
+        return FALSE;
+    }
+    g_auto(GStrv) items = g_strsplit(list, "\\n", -1);
+    for (guint i = 0; items[i]; ++i) {
+        if (g_strcmp0(items[i], value) == 0) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static char *
+string_list_prepend_unique(const char *list, const char *value, guint limit) {
+    GString *result = g_string_new(value);
+    guint count = 1;
+    if (list && *list) {
+        g_auto(GStrv) items = g_strsplit(list, "\\n", -1);
+        for (guint i = 0; items[i] && count < limit; ++i) {
+            if (*items[i] && g_strcmp0(items[i], value) != 0) {
+                g_string_append_c(result, '\\n');
+                g_string_append(result, items[i]);
+                ++count;
+            }
+        }
+    }
+    return g_string_free(result, FALSE);
+}
+
+static void
+on_saved_search_activated(GtkMenuItem *item, gpointer user_data) {
+    FsearchApplicationWindow *win = FSEARCH_APPLICATION_WINDOW(user_data);
+    const char *query = g_object_get_data(G_OBJECT(item), "fsearch-query");
+    if (query) {
+        gtk_entry_set_text(GTK_ENTRY(win->search_entry), query);
+        gtk_editable_set_position(GTK_EDITABLE(win->search_entry), -1);
+        gtk_widget_grab_focus(win->search_entry);
+        if (!fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT)->search_as_you_type) {
+            perform_search(win);
+        }
+    }
+}
+
+static GtkWidget *
+create_saved_search_menu(FsearchApplicationWindow *win, const char *list, const char *empty_text) {
+    GtkWidget *menu = gtk_menu_new();
+    if (!list || !*list) {
+        GtkWidget *empty = gtk_menu_item_new_with_label(empty_text);
+        gtk_widget_set_sensitive(empty, FALSE);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), empty);
+    }
+    else {
+        g_auto(GStrv) items = g_strsplit(list, "\\n", -1);
+        for (guint i = 0; items[i]; ++i) {
+            if (!*items[i]) continue;
+            GtkWidget *item = gtk_menu_item_new_with_label(items[i]);
+            g_object_set_data_full(G_OBJECT(item), "fsearch-query", g_strdup(items[i]), g_free);
+            g_signal_connect(item, "activate", G_CALLBACK(on_saved_search_activated), win);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+        }
+    }
+    gtk_widget_show_all(menu);
+    return menu;
+}
+
+static void
+refresh_saved_search_menus(FsearchApplicationWindow *win) {
+    FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+    GtkWidget *history_menu = create_saved_search_menu(win, config->search_history, _("No recent searches"));
+    GtkWidget *favorites_menu = create_saved_search_menu(win, config->favorite_searches, _("No favorite searches"));
+    gtk_menu_button_set_popup(GTK_MENU_BUTTON(win->history_button), history_menu);
+    gtk_menu_button_set_popup(GTK_MENU_BUTTON(win->favorites_button), favorites_menu);
+}
+
+static void
+record_search(FsearchApplicationWindow *win) {
+    const char *query = gtk_entry_get_text(GTK_ENTRY(win->search_entry));
+    if (!query || !*query) return;
+    FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+    g_free(config->search_history);
+    config->search_history = string_list_prepend_unique(config->search_history, query, 30);
+    refresh_saved_search_menus(win);
+    config_save(config);
+}
+
+static void
+on_favorite_search_toggled(GtkWidget *widget, gpointer user_data) {
+    FsearchApplicationWindow *win = FSEARCH_APPLICATION_WINDOW(user_data);
+    const char *query = gtk_entry_get_text(GTK_ENTRY(win->search_entry));
+    if (!query || !*query) return;
+    FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+    if (string_list_contains(config->favorite_searches, query)) {
+        g_auto(GStrv) items = g_strsplit(config->favorite_searches, "\\n", -1);
+        GString *remaining = g_string_new(NULL);
+        for (guint i = 0; items[i]; ++i) {
+            if (*items[i] && g_strcmp0(items[i], query) != 0) {
+                if (remaining->len) g_string_append_c(remaining, '\\n');
+                g_string_append(remaining, items[i]);
+            }
+        }
+        g_free(config->favorite_searches);
+        config->favorite_searches = g_string_free(remaining, FALSE);
+    }
+    else {
+        char *updated = string_list_prepend_unique(config->favorite_searches, query, 50);
+        g_free(config->favorite_searches);
+        config->favorite_searches = updated;
+    }
+    refresh_saved_search_menus(win);
+    config_save(config);
+}
+
 static void
 on_search_entry_changed(GtkEntry *entry, gpointer user_data) {
     FsearchApplicationWindow *win = user_data;
@@ -1628,6 +1744,19 @@ fsearch_application_window_init(FsearchApplicationWindow *self) {
     gtk_box_pack_end(GTK_BOX(self->search_box), self->filter_panel_button, FALSE, FALSE, 0);
     gtk_widget_show(self->filter_panel_button);
 
+    self->history_button = gtk_menu_button_new();
+    gtk_button_set_label(GTK_BUTTON(self->history_button), _("History"));
+    gtk_widget_set_tooltip_text(self->history_button, _("Recent searches"));
+    gtk_box_pack_end(GTK_BOX(self->search_box), self->history_button, FALSE, FALSE, 0);
+    gtk_widget_show(self->history_button);
+
+    self->favorites_button = gtk_menu_button_new();
+    gtk_button_set_label(GTK_BUTTON(self->favorites_button), _("Favorites"));
+    gtk_widget_set_tooltip_text(self->favorites_button, _("Favorite searches"));
+    gtk_box_pack_end(GTK_BOX(self->search_box), self->favorites_button, FALSE, FALSE, 0);
+    gtk_widget_show(self->favorites_button);
+    refresh_saved_search_menus(self);
+
     guint id = gtk_application_window_get_id(GTK_APPLICATION_WINDOW(self));
     self->result_view = fsearch_result_view_new(id);
 
@@ -1690,6 +1819,7 @@ on_search_entry_activate(GtkButton *widget, gpointer user_data) {
     g_assert(FSEARCH_IS_APPLICATION_WINDOW(win));
 
     FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+    record_search(win);
     if (config->search_as_you_type) {
         // select the first entry in the result list if the selection is empty
         fsearch_window_actions_update(win);

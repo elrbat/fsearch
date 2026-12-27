@@ -28,7 +28,7 @@ build() {
 
 check() {
   meson test -C "$srcdir/$pkgname/build" --print-errorlogs
-  strings "$srcdir/$pkgname/build/src/fsearch-dev" | grep -Fxq 'fsearch-dev'
+  strings "$srcdir/$pkgname/build/src/fsearch-dev" | grep -Fx 'fsearch-dev' > /dev/null
 }
 
 package() {

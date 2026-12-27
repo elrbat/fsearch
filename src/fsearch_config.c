@@ -91,6 +91,9 @@ static const FsearchKeyData SEARCH_SECTION[] = {
     CONF_BOOL(auto_search_in_path, true),
     CONF_BOOL(auto_match_case, true),
     CONF_BOOL(search_as_you_type, true),
+    CONF_STR(search_history, NULL),
+    CONF_STR(favorite_searches, NULL),
+    CONF_STR(saved_views, NULL),
 };
 
 static const FsearchKeyData WINDOW_SECTION[] = {
@@ -888,6 +891,9 @@ config_copy(FsearchConfig *config) {
     if (config->sort_by) {
         copy->sort_by = g_strdup(config->sort_by);
     }
+    copy->search_history = g_strdup(config->search_history);
+    copy->favorite_searches = g_strdup(config->favorite_searches);
+    copy->saved_views = g_strdup(config->saved_views);
     if (config->includes) {
         copy->includes = fsearch_database_include_manager_copy(config->includes);
     }
@@ -906,6 +912,9 @@ config_free(FsearchConfig *config) {
 
     g_clear_pointer(&config->folder_open_cmd, g_free);
     g_clear_pointer(&config->sort_by, g_free);
+    g_clear_pointer(&config->search_history, g_free);
+    g_clear_pointer(&config->favorite_searches, g_free);
+    g_clear_pointer(&config->saved_views, g_free);
     g_clear_pointer(&config->filters, fsearch_filter_manager_unref);
     g_clear_object(&config->includes);
     g_clear_object(&config->excludes);

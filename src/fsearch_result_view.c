@@ -433,6 +433,15 @@ fsearch_result_view_draw_row(FsearchResultView *result_view,
 
     // Render row background
     gtk_render_background(context, cr, rect->x, rect->y, rect->width, rect->height);
+    FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
+    if (config->show_zebra_rows && (row & 1u) && !row_selected) {
+        GdkRGBA zebra_color = {};
+        gtk_style_context_get_color(context, flags & ~GTK_STATE_FLAG_SELECTED, &zebra_color);
+        zebra_color.alpha = 0.035;
+        gdk_cairo_set_source_rgba(cr, &zebra_color);
+        cairo_rectangle(cr, rect->x, rect->y, rect->width, rect->height);
+        cairo_fill(cr);
+    }
     if (row_hovered) {
         GdkRGBA color = {};
         gtk_style_context_get_color(context, flags, &color);
@@ -444,8 +453,6 @@ fsearch_result_view_draw_row(FsearchResultView *result_view,
         cairo_fill(cr);
         cairo_restore(cr);
     }
-
-    FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
 
     // Render row foreground
     int32_t x = rect->x;
@@ -461,6 +468,24 @@ fsearch_result_view_draw_row(FsearchResultView *result_view,
         if (column->type == DATABASE_INDEX_PROPERTY_CHECKBOX) {
             // A check box which shows if the row is selected; clicking it selects or unselects only this row
             const int32_t box_size = MIN(rect->height - 2 * ROW_PADDING_X, 18);
+            char row_number[16];
+            g_snprintf(row_number, sizeof(row_number), "%u", row + 1);
+            pango_layout_set_attributes(layout, NULL);
+            pango_layout_set_width(layout, -1);
+            pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
+            pango_layout_set_alignment(layout, PANGO_ALIGN_LEFT);
+            pango_layout_set_auto_dir(layout, FALSE);
+            pango_layout_set_text(layout, row_number, -1);
+            int number_width = 0;
+            int number_height = 0;
+            pango_layout_get_pixel_size(layout, &number_width, &number_height);
+            GdkRGBA number_color = {};
+            gtk_style_context_get_color(context, flags, &number_color);
+            gdk_cairo_set_source_rgba(cr, &number_color);
+            gtk_render_layout(context, cr,
+                              right_to_left_text ? x + ROW_PADDING_X : x + column->effective_width - number_width - ROW_PADDING_X,
+                              rect->y + (rect->height - number_height) / 2,
+                              layout);
             gtk_style_context_save(context);
             gtk_style_context_add_class(context, GTK_STYLE_CLASS_CHECK);
             GtkStateFlags check_flags = flags & ~GTK_STATE_FLAG_SELECTED;
@@ -473,7 +498,7 @@ fsearch_result_view_draw_row(FsearchResultView *result_view,
             gtk_style_context_set_state(context, check_flags);
             gtk_render_check(context,
                              cr,
-                             x + (column->effective_width - box_size) / 2,
+                             right_to_left_text ? x + column->effective_width - box_size - 4 : x + 4,
                              rect->y + (rect->height - box_size) / 2,
                              box_size,
                              box_size);

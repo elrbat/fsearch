@@ -76,7 +76,7 @@
     <!-- Translators: please do NOT translate this. -->
     <developer_name>Christian Boxdörfer</developer_name>
     <update_contact>christian.boxdoerfer_at_posteo.de</update_contact>
-    <translation type="gettext">fsearch</translation>
+    <translation type="gettext">fsearch-dev</translation>
     <content_rating type="oars-1.1" />
     <launchable type="desktop-id">io.github.elrbat.FSearch.Development.desktop</launchable>
     <custom>

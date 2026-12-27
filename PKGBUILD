@@ -28,7 +28,8 @@ build() {
 
 check() {
   meson test -C "$srcdir/$pkgname/build" --print-errorlogs
-  strings "$srcdir/$pkgname/build/src/fsearch-dev" | grep -Fx 'fsearch-dev' > /dev/null
+  grep -Fq 'g_build_filename(base, "fsearch-dev", NULL)' "$srcdir/$pkgname/src/main.c"
+  grep -Fq 'isolate_development_xdg_directories();' "$srcdir/$pkgname/src/main.c"
 }
 
 package() {

@@ -75,6 +75,7 @@ struct _FsearchApplicationWindow {
     GtkWidget *history_button;
     GtkWidget *favorites_button;
     GtkWidget *views_button;
+    GtkWidget *examples_button;
     // Reading the media info of all videos in the results: 1 = searching without the media conditions,
     // 2 = sorting by duration (which reads the files), 0 = not analyzing
     int analysis_stage;
@@ -1172,6 +1173,60 @@ on_favorite_search_toggled(GtkWidget *widget, gpointer user_data) {
 }
 
 static void
+on_search_example_activated(GtkMenuItem *item, gpointer user_data) {
+    FsearchApplicationWindow *win = FSEARCH_APPLICATION_WINDOW(user_data);
+    const char *query = g_object_get_data(G_OBJECT(item), "fsearch-query");
+    if (query) {
+        gtk_entry_set_text(GTK_ENTRY(win->search_entry), query);
+        gtk_editable_set_position(GTK_EDITABLE(win->search_entry), -1);
+        gtk_widget_grab_focus(win->search_entry);
+        if (!fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT)->search_as_you_type) {
+            perform_search(win);
+        }
+    }
+}
+
+static void
+on_search_syntax_reference_activated(GtkMenuItem *item, gpointer user_data) {
+    FsearchApplicationWindow *win = FSEARCH_APPLICATION_WINDOW(user_data);
+    g_autoptr(GError) error = NULL;
+    if (!gtk_show_uri_on_window(GTK_WINDOW(win),
+                                "https://github.com/cboxdoerfer/fsearch/wiki/Search-syntax",
+                                GDK_CURRENT_TIME,
+                                &error)) {
+        g_warning("Failed to open search syntax reference: %s", error->message);
+    }
+}
+
+static GtkWidget *
+create_search_examples_menu(FsearchApplicationWindow *win) {
+    static const struct {
+        const char *label;
+        const char *query;
+    } examples[] = {
+        {N_("Images: JPG or PNG"), "ext:jpg;png"},
+        {N_("Large MP4 videos"), "ext:mp4 size:>1gb"},
+        {N_("PDF files using RegEx"), "file:regex:\".+\\\\.pdf$\\""},
+        {N_("Files modified last month"), "dm:lastmonth"},
+        {N_("Exclude temporary files"), "NOT ext:tmp"},
+        {N_("Group alternatives with OR"), "(mum OR dad) ext:jpg;png"},
+    };
+    GtkWidget *menu = gtk_menu_new();
+    for (guint i = 0; i < G_N_ELEMENTS(examples); ++i) {
+        GtkWidget *item = gtk_menu_item_new_with_label(_(examples[i].label));
+        g_object_set_data_full(G_OBJECT(item), "fsearch-query", g_strdup(examples[i].query), g_free);
+        g_signal_connect(item, "activate", G_CALLBACK(on_search_example_activated), win);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    }
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    GtkWidget *reference = gtk_menu_item_new_with_label(_("Search syntax reference…"));
+    g_signal_connect(reference, "activate", G_CALLBACK(on_search_syntax_reference_activated), win);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), reference);
+    gtk_widget_show_all(menu);
+    return menu;
+}
+
+static void
 on_saved_view_activated(GtkMenuItem *item, gpointer user_data) {
     FsearchApplicationWindow *win = FSEARCH_APPLICATION_WINDOW(user_data);
     const char *layout = g_object_get_data(G_OBJECT(item), "fsearch-layout");
@@ -1864,6 +1919,13 @@ fsearch_application_window_init(FsearchApplicationWindow *self) {
     gtk_widget_set_tooltip_text(self->views_button, _("Saved column layouts"));
     gtk_box_pack_end(GTK_BOX(self->search_box), self->views_button, FALSE, FALSE, 0);
     gtk_widget_show(self->views_button);
+
+    self->examples_button = gtk_menu_button_new();
+    gtk_button_set_label(GTK_BUTTON(self->examples_button), _("Examples"));
+    gtk_widget_set_tooltip_text(self->examples_button, _("Search query examples and syntax help"));
+    gtk_menu_button_set_popup(GTK_MENU_BUTTON(self->examples_button), create_search_examples_menu(self));
+    gtk_box_pack_end(GTK_BOX(self->search_box), self->examples_button, FALSE, FALSE, 0);
+    gtk_widget_show(self->examples_button);
     refresh_saved_search_menus(self);
 
     guint id = gtk_application_window_get_id(GTK_APPLICATION_WINDOW(self));

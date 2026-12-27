@@ -32,8 +32,8 @@ main(int argc, char *argv[]) {
     bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
     textdomain(GETTEXT_PACKAGE);
 
-    g_set_application_name(_("FSearch"));
-    g_set_prgname("io.github.cboxdoerfer.FSearch");
+    g_set_application_name(PACKAGE_NAME);
+    g_set_prgname(APP_ID);
 
     return g_application_run(G_APPLICATION(fsearch_application_new()), argc, argv);
 }

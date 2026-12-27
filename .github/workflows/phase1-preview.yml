@@ -25,10 +25,13 @@ jobs:
       - name: Configure
         run: meson setup build
 
-      - name: Build only (tests intentionally deferred)
+      - name: Build completed five-phase development version
         run: ninja -C build
 
-      - name: Package preview executable
+      - name: Run comprehensive test suite after all five phases
+        run: ninja -C build test
+
+      - name: Package development executable
         run: |
           mkdir -p preview
           install -m 0755 build/src/fsearch preview/fsearch

@@ -1,0 +1,42 @@
+name: Phase 1 preview build
+
+on:
+  push:
+    branches:
+      - feature/phase1-results-table
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential meson ninja-build appstream libtool itstool pkg-config intltool libicu-dev libpcre3-dev libpcre2-dev libglib2.0-dev libgtk-3-dev libxml2-utils libavformat-dev libavcodec-dev libavutil-dev libsqlite3-dev gettext
+
+      - name: Configure
+        run: meson setup build
+
+      - name: Build only (tests intentionally deferred)
+        run: ninja -C build
+
+      - name: Package preview executable
+        run: |
+          mkdir -p preview
+          install -m 0755 build/src/fsearch preview/fsearch
+          tar -czf fsearch-phase1-preview-linux-x86_64.tar.gz -C preview fsearch
+
+      - name: Upload preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fsearch-phase1-preview-linux-x86_64
+          path: fsearch-phase1-preview-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 30

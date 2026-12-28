@@ -1,5 +1,5 @@
 pkgname=fsearch-dev
-pkgver=0.4.1
+pkgver=0.4.2
 pkgrel=1
 pkgdesc='Side-by-side development build of FSearch with isolated settings and database'
 arch=('x86_64')
@@ -16,7 +16,7 @@ prepare() {
   cd "$srcdir/$pkgname"
   git checkout --detach "v${pkgver}"
   grep -Fq 'isolate_development_xdg_directories' src/main.c
-  grep -Fq 'g_cancellable_cancel' src/fsearch_media_info.c
+  grep -Fq 'g_cancellable_cancel' src/fsearch_result_view.c
 }
 
 build() {

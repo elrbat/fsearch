@@ -241,7 +241,7 @@ darray_new(size_t num_items) {
     new->max_items = num_items;
     new->num_items = 0;
 
-    new->data = calloc(num_items, sizeof(void *));
+    new->data = calloc(MAX(1, num_items), sizeof(void *));
     g_assert(new->data);
 
     new->ref_count = 1;

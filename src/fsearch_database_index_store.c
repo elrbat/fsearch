@@ -1283,36 +1283,42 @@ fsearch_database_index_store_search(FsearchDatabaseIndexStore *store,
         folder_chunks = fsearch_database_index_store_get_folders(store, sort_order);
     }
 
-    if (!file_chunks && !folder_chunks) {
-        g_debug("[index_store] search skipped: store has no entries to search");
-        return false;
-    }
-
     const uint32_t num_searched = (file_chunks ? fsearch_database_chunked_array_get_num_entries(file_chunks) : 0)
                                 + (folder_chunks ? fsearch_database_chunked_array_get_num_entries(folder_chunks) : 0);
 
     const FsearchDatabaseSortOrderChain chain = fsearch_database_sort_order_chain_for_property(sort_order);
-
     const bool matches_everything = fsearch_query_matches_everything(query);
+
     g_autoptr(FsearchDatabaseChunkedArray) found_files = NULL;
-    if (file_chunks) {
-        found_files = search_entries(query,
-                                     file_chunks,
-                                     chain,
-                                     DATABASE_ENTRY_TYPE_FILE,
-                                     store->worker_pool,
-                                     store->worker_pool_collect_queue,
-                                     cancellable);
-    }
     g_autoptr(FsearchDatabaseChunkedArray) found_folders = NULL;
-    if (folder_chunks) {
-        found_folders = search_entries(query,
-                                       folder_chunks,
-                                       chain,
-                                       DATABASE_ENTRY_TYPE_FOLDER,
-                                       store->worker_pool,
-                                       store->worker_pool_collect_queue,
-                                       cancellable);
+
+    if (!file_chunks && !folder_chunks) {
+        // An empty database still needs a valid search view for completion callbacks.
+        g_autoptr(DynamicArray) empty_entries = darray_new_full(1, NULL);
+        found_files = fsearch_database_chunked_array_new_from_arrays(
+            empty_entries, chain, DATABASE_ENTRY_TYPE_FILE);
+        found_folders = fsearch_database_chunked_array_new_from_arrays(
+            empty_entries, chain, DATABASE_ENTRY_TYPE_FOLDER);
+    }
+    else {
+        if (file_chunks) {
+            found_files = search_entries(query,
+                                         file_chunks,
+                                         chain,
+                                         DATABASE_ENTRY_TYPE_FILE,
+                                         store->worker_pool,
+                                         store->worker_pool_collect_queue,
+                                         cancellable);
+        }
+        if (folder_chunks) {
+            found_folders = search_entries(query,
+                                           folder_chunks,
+                                           chain,
+                                           DATABASE_ENTRY_TYPE_FOLDER,
+                                           store->worker_pool,
+                                           store->worker_pool_collect_queue,
+                                           cancellable);
+        }
     }
 
     const uint32_t num_found_files = found_files ? fsearch_database_chunked_array_get_num_entries(found_files) : 0;

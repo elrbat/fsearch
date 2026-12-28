@@ -370,9 +370,23 @@ test_copy_ref(void) {
     darray_unref(a1);
 }
 
+static void
+test_zero_capacity(void) {
+    g_autoptr(DynamicArray) array = darray_new(0);
+
+    g_assert_cmpuint(darray_get_size(array), ==, 0);
+    g_assert_cmpuint(darray_get_num_items(array), ==, 0);
+
+    darray_add_item(array, GINT_TO_POINTER(42));
+
+    g_assert_cmpuint(darray_get_num_items(array), ==, 1);
+    g_assert_cmpint(GPOINTER_TO_INT(darray_get_item(array, 0)), ==, 42);
+}
+
 int
 main(int argc, char *argv[]) {
     g_test_init(&argc, &argv, NULL);
+    g_test_add_func("/FSearch/array/zero_capacity", test_zero_capacity);
     g_test_add_func("/FSearch/array/main", test_main);
     g_test_add_func("/FSearch/array/insert", test_insert);
     g_test_add_func("/FSearch/array/insert_sorted", test_insert_sorted);

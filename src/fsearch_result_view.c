@@ -203,6 +203,12 @@ fsearch_result_view_query_tooltip(FsearchResultView *view,
                                   uint32_t row_height) {
     FsearchConfig *config = fsearch_application_get_config(FSEARCH_APPLICATION_DEFAULT);
 
+    // Visual-only columns have no textual tooltip representation.
+    if (!col || col->type == DATABASE_INDEX_PROPERTY_CHECKBOX
+        || col->type == DATABASE_INDEX_PROPERTY_THUMBNAIL) {
+        return NULL;
+    }
+
     FsearchDatabaseEntryInfo *info = NULL;
     if (try_get_entry_info(view, row, &info)) {
         if (!info) {
@@ -269,10 +275,13 @@ fsearch_result_view_query_tooltip(FsearchResultView *view,
         break;
     }
     default:
-        g_warning("[query_tooltip] unknown index type");
+        // Unknown or UI-only properties must never crash tooltip handling.
+        return NULL;
     }
 
-    g_return_val_if_fail(text, NULL);
+    if (!text) {
+        return NULL;
+    }
 
     pango_layout_set_text(layout, text, -1);
 

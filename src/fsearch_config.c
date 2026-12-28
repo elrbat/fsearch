@@ -18,6 +18,10 @@
 
 #define G_LOG_DOMAIN "fsearch-config"
 
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+
 #include "fsearch_config.h"
 
 #include "fsearch_database_exclude.h"

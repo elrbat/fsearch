@@ -142,7 +142,7 @@ libfsearch_dep = declare_dependency(
     sources: resources
 )
 
-fsearch = executable('fsearch', 'main.c',
+fsearch = executable('fsearch-dev', 'main.c',
     include_directories: fsearch_include_dirs,
     dependencies: libfsearch_dep,
     install: true,

@@ -1,4 +1,13 @@
 =================
+Version 0.4.1
+=================
+
+* Isolate development settings, data and state from stable FSearch.
+* Cancel pending media probes and background work when closing results.
+* Prevent media-probe callbacks from using a destroyed results view.
+* Improve shutdown safety and add an installable Arch Linux package.
+
+=================
 Version 0.3
 =================
 

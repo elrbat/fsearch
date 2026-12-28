@@ -14,7 +14,7 @@ help_media = [
 ]
 
 gnome.yelp(
-    meson.project_name(),
+    'fsearch-dev',
     media: help_media,
     sources: help_files
 )

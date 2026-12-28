@@ -1092,6 +1092,7 @@ entry_new_with_attributes_va(FsearchDatabaseIndexPropertyFlags attribute_flags,
         case DATABASE_INDEX_PROPERTY_BITRATE:
         case DATABASE_INDEX_PROPERTY_FPS:
         case DATABASE_INDEX_PROPERTY_CHECKBOX:
+        case DATABASE_INDEX_PROPERTY_THUMBNAIL:
         case NUM_DATABASE_INDEX_PROPERTIES:
             g_assert_not_reached();
         }

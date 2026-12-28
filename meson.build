@@ -1,14 +1,14 @@
 project(
   'fsearch',
   'c',
-  version : '0.3',
-  meson_version : '>= 0.45.0',
+  version : '0.4.1',
+  meson_version : '>= 0.46.0',
   default_options : [
     'c_std=gnu11',
     'channel=other',
   ],
 )
-app_id = 'io.github.cboxdoerfer.FSearch'
+app_id = 'io.github.elrbat.FSearch.Development'
 
 gnome = import('gnome')
 i18n = import('i18n')
@@ -79,13 +79,14 @@ config_h.set('HAVE_MALLOC_TRIM', have_malloc_trim)
 config_h.set('HAVE_FANOTIFY', have_fanotify)
 config_h.set('HAVE_INOTIFY', have_inotify)
 config_h.set_quoted('APP_ID', app_id)
+config_h.set_quoted('APP_OBJECT_PATH', '/io/github/elrbat/FSearch/Development')
 config_h.set_quoted('PACKAGE_VERSION', meson.project_version())
 config_h.set_quoted('VERSION', meson.project_version())
-config_h.set_quoted('GETTEXT_PACKAGE', 'fsearch')
+config_h.set_quoted('GETTEXT_PACKAGE', 'fsearch-dev')
 config_h.set_quoted('LOCALEDIR', join_paths(get_option('prefix'), get_option('localedir')))
-config_h.set_quoted('PACKAGE_WEBSITE', 'https://github.com/cboxdoerfer/fsearch')
+config_h.set_quoted('PACKAGE_WEBSITE', 'https://github.com/elrbat/fsearch')
 config_h.set_quoted('PACKAGE_ICON_NAME', app_id)
-config_h.set_quoted('PACKAGE_NAME', 'FSearch')
+config_h.set_quoted('PACKAGE_NAME', 'FSearch Development')
 config_h.set_quoted('BUILD_CHANNEL', get_option('channel'))
 
 # ensure off_t is 64bit

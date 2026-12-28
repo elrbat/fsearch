@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Copyright 2026 Christian Boxdörfer <christian.boxdoerfer@posteo.de> -->
 <component type="desktop-application">
-    <id>io.github.cboxdoerfer.FSearch</id>
+    <id>io.github.elrbat.FSearch.Development</id>
     <metadata_license>CC-BY-SA-4.0</metadata_license>
     <project_license>GPL-2.0-or-later</project_license>
-    <name translate="no">FSearch</name>
+    <name translate="no">FSearch Development</name>
     <summary>A graphical file search application</summary>
     <description>
         <p>
@@ -61,8 +61,8 @@
         <control>pointing</control>
         <control>keyboard</control>
     </supports>
-    <url type="homepage">https://github.com/cboxdoerfer/fsearch</url>
-    <url type="bugtracker">https://github.com/cboxdoerfer/fsearch/issues</url>
+    <url type="homepage">https://github.com/elrbat/fsearch</url>
+    <url type="bugtracker">https://github.com/elrbat/fsearch/issues</url>
     <url type="donation">https://github.com/sponsors/cboxdoerfer</url>
     <url type="help">https://github.com/cboxdoerfer/fsearch/wiki</url>
     <url type="translate">https://hosted.weblate.org/projects/fsearch/</url>
@@ -76,13 +76,23 @@
     <!-- Translators: please do NOT translate this. -->
     <developer_name>Christian Boxdörfer</developer_name>
     <update_contact>christian.boxdoerfer_at_posteo.de</update_contact>
-    <translation type="gettext">fsearch</translation>
+    <translation type="gettext">fsearch-dev</translation>
     <content_rating type="oars-1.1" />
-    <launchable type="desktop-id">io.github.cboxdoerfer.FSearch.desktop</launchable>
+    <launchable type="desktop-id">io.github.elrbat.FSearch.Development.desktop</launchable>
     <custom>
         <value key="Purism::form_factor">workstation</value>
     </custom>
     <releases>
+        <release date="2026-12-28" version="0.4.1">
+            <description>
+                <ul>
+                    <li>Keep the development application, settings and database isolated from the stable FSearch installation.</li>
+                    <li>Cancel pending media probes and related background work when closing the results view.</li>
+                    <li>Improve shutdown safety and prevent media-probe callbacks from accessing a destroyed results view.</li>
+                    <li>Include the development application icon and installable Arch Linux package.</li>
+                </ul>
+            </description>
+        </release>
         <release date="2026-07-11" version="0.3">
             <description>
                 <ul>

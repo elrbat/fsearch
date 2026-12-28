@@ -66,9 +66,9 @@ struct _FsearchApplication {
     uint32_t num_folders;
 };
 
-static const char *fsearch_bus_name = "io.github.cboxdoerfer.FSearch";
-static const char *fsearch_db_worker_bus_name = "io.github.cboxdoerfer.FSearchDatabaseWorker";
-static const char *fsearch_object_path = "/io/github/cboxdoerfer/FSearch";
+static const char *fsearch_bus_name = APP_ID;
+static const char *fsearch_db_worker_bus_name = APP_ID ".DatabaseWorker";
+static const char *fsearch_object_path = APP_OBJECT_PATH;
 
 G_DEFINE_TYPE(FsearchApplication, fsearch_application, GTK_TYPE_APPLICATION)
 
@@ -151,7 +151,7 @@ action_online_help_activated(GSimpleAction *action, GVariant *parameter, gpointe
 
 static void
 action_help_activated(GSimpleAction *action, GVariant *parameter, gpointer app) {
-    show_url(app, "help:fsearch");
+    show_url(app, "help:fsearch-dev");
 }
 
 static void
@@ -168,7 +168,7 @@ action_about_activated(GSimpleAction *action, GVariant *parameter, gpointer app)
                           "program-name",
                           PACKAGE_NAME,
                           "logo-icon-name",
-                          "io.github.cboxdoerfer.FSearch",
+                          PACKAGE_ICON_NAME,
                           "license-type",
                           GTK_LICENSE_GPL_2_0,
                           "copyright",

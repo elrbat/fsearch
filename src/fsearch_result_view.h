@@ -1,11 +1,14 @@
 #pragma once
 
+#include <gio/gio.h>
 #include "fsearch_database.h"
 #include "fsearch_list_view.h"
 
 typedef struct {
     FsearchDatabase *db;
     FsearchListView *list_view;
+    GCancellable *media_probe_cancellable;
+    gulong item_info_ready_handler_id;
 
     GHashTable *item_info_cache;
     GHashTable *pixbuf_cache;
@@ -28,6 +31,9 @@ typedef struct {
 
 FsearchResultView *
 fsearch_result_view_new(guint view_id);
+
+void
+fsearch_result_view_cancel_media_probes(FsearchResultView *result_view);
 
 void
 fsearch_result_view_free(FsearchResultView *result_view);

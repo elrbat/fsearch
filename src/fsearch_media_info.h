@@ -48,6 +48,7 @@ bool
 fsearch_media_info_probe_async(const char *path,
                                int64_t mtime,
                                int64_t size,
+                               GCancellable *cancellable,
                                FsearchMediaInfoDoneFunc done,
                                gpointer user_data);
 

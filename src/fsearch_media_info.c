@@ -324,6 +324,7 @@ typedef struct {
     char *path;
     int64_t mtime;
     int64_t size;
+    GCancellable *cancellable;
     FsearchMediaInfoDoneFunc done;
     gpointer user_data;
 } AsyncTask;
@@ -338,6 +339,7 @@ async_done_idle(gpointer data) {
     if (task->done) {
         task->done(task->user_data);
     }
+    g_clear_object(&task->cancellable);
     g_free(task->path);
     g_free(task);
     return G_SOURCE_REMOVE;
@@ -347,7 +349,7 @@ static void
 async_worker(gpointer data, gpointer user_data) {
     AsyncTask *task = data;
     FsearchMediaInfo info;
-    if (probe_file(task->path, task->size, &info, NULL)) {
+    if (probe_file(task->path, task->size, &info, task->cancellable)) {
         cache_store(task->path, task->mtime, task->size, &info);
     }
 
@@ -362,7 +364,8 @@ bool
 fsearch_media_info_probe_async(const char *path,
                                int64_t mtime,
                                int64_t size,
-                               FsearchMediaInfoDoneFunc done,
+                              GCancellable *cancellable,
+                              FsearchMediaInfoDoneFunc done,
                                gpointer user_data) {
     g_return_val_if_fail(path, false);
 
@@ -382,6 +385,7 @@ fsearch_media_info_probe_async(const char *path,
     task->path = g_strdup(path);
     task->mtime = mtime;
     task->size = size;
+    task->cancellable = cancellable ? g_object_ref(cancellable) : NULL;
     task->done = done;
     task->user_data = user_data;
     g_thread_pool_push(async_pool, task, NULL);

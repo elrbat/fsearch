@@ -96,11 +96,20 @@ try_get_entry_info(FsearchResultView *result_view, uint32_t row, FsearchDatabase
     return FALSE;
 }
 
+typedef struct {
+    GWeakRef widget_ref;
+} MediaInfoProbeCallbackData;
+
 static void
 media_info_probe_done_cb(gpointer data) {
-    GtkWidget *widget = GTK_WIDGET(data);
-    gtk_widget_queue_draw(widget);
-    g_object_unref(widget);
+    MediaInfoProbeCallbackData *callback_data = data;
+    GtkWidget *widget = g_weak_ref_get(&callback_data->widget_ref);
+    if (widget) {
+        gtk_widget_queue_draw(widget);
+        g_object_unref(widget);
+    }
+    g_weak_ref_clear(&callback_data->widget_ref);
+    g_free(callback_data);
 }
 
 // Text for the media columns (duration, resolution, ...). These values aren't part of the file system
@@ -143,9 +152,16 @@ get_media_text(FsearchResultView *result_view,
 
     if (read_if_missing && result_view->list_view) {
         GtkWidget *widget = GTK_WIDGET(result_view->list_view);
-        g_object_ref(widget);
-        if (!fsearch_media_info_probe_async(path_full->str, mtime, size, media_info_probe_done_cb, widget)) {
-            g_object_unref(widget);
+        MediaInfoProbeCallbackData *callback_data = g_new0(MediaInfoProbeCallbackData, 1);
+        g_weak_ref_init(&callback_data->widget_ref, widget);
+        if (!fsearch_media_info_probe_async(path_full->str,
+                                            mtime,
+                                            size,
+                                            result_view->media_probe_cancellable,
+                                            media_info_probe_done_cb,
+                                            callback_data)) {
+            g_weak_ref_clear(&callback_data->widget_ref);
+            g_free(callback_data);
         }
     }
     return g_strdup("…");
@@ -796,6 +812,7 @@ fsearch_result_view_new(guint view_id) {
     g_assert(result_view);
 
     result_view->view_id = view_id;
+    result_view->media_probe_cancellable = g_cancellable_new();
     result_view->item_info_cache = g_hash_table_new_full(g_direct_hash,
                                                          g_direct_equal,
                                                          NULL,
@@ -813,14 +830,25 @@ fsearch_result_view_new(guint view_id) {
                                                                  "changed",
                                                                  G_CALLBACK(on_icon_theme_changed),
                                                                  result_view);
-    g_signal_connect(result_view->db, "item-info-ready", G_CALLBACK(on_item_info_ready), result_view);
+    result_view->item_info_ready_handler_id =
+        g_signal_connect(result_view->db, "item-info-ready", G_CALLBACK(on_item_info_ready), result_view);
     return result_view;
 }
 
 void
+fsearch_result_view_cancel_media_probes(FsearchResultView *result_view) {
+    if (result_view && result_view->media_probe_cancellable) {
+        g_cancellable_cancel(result_view->media_probe_cancellable);
+    }
+}
+
+void
 fsearch_result_view_free(FsearchResultView *result_view) {
+    fsearch_result_view_cancel_media_probes(result_view);
     cancel_icon_loads(result_view);
     g_clear_signal_handler(&result_view->icon_theme_change_handler_id, gtk_icon_theme_get_default());
+    g_clear_signal_handler(&result_view->item_info_ready_handler_id, result_view->db);
+    g_clear_object(&result_view->media_probe_cancellable);
     g_clear_pointer(&result_view->item_info_cache, g_hash_table_unref);
     g_clear_pointer(&result_view->pixbuf_cache, g_hash_table_unref);
     g_clear_pointer(&result_view->icon_cache, g_hash_table_unref);

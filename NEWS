@@ -1,4 +1,11 @@
 =================
+Version 0.4.3
+=================
+
+* Respect current system default applications when opening files.
+* Preserve development data isolation without overriding global XDG environment variables.
+
+=================
 Version 0.4.1
 =================
 

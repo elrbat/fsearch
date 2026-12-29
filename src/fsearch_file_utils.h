@@ -21,6 +21,18 @@
 #include <gio/gio.h>
 #include <stdbool.h>
 
+void
+fsearch_file_utils_set_development_mode(bool enabled);
+
+const gchar *
+fsearch_file_utils_get_user_config_dir(void);
+
+const gchar *
+fsearch_file_utils_get_user_data_dir(void);
+
+const gchar *
+fsearch_file_utils_get_user_state_dir(void);
+
 typedef void
 (*FsearchFileUtilsOpenCallback)(gboolean result, const char *error_message, gpointer user_data);
 

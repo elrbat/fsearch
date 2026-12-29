@@ -41,6 +41,55 @@
 
 const char *data_folder_name = "fsearch";
 
+static bool development_mode = false;
+static gchar *development_config_dir = NULL;
+static gchar *development_data_dir = NULL;
+static gchar *development_state_dir = NULL;
+
+void
+fsearch_file_utils_set_development_mode(bool enabled) {
+    development_mode = enabled;
+    g_clear_pointer(&development_config_dir, g_free);
+    g_clear_pointer(&development_data_dir, g_free);
+    g_clear_pointer(&development_state_dir, g_free);
+}
+
+const gchar *
+fsearch_file_utils_get_user_config_dir(void) {
+    if (!development_mode) {
+        return g_get_user_config_dir();
+    }
+    if (!development_config_dir) {
+        development_config_dir =
+            g_build_filename(g_get_user_config_dir(), "fsearch-dev", NULL);
+    }
+    return development_config_dir;
+}
+
+const gchar *
+fsearch_file_utils_get_user_data_dir(void) {
+    if (!development_mode) {
+        return g_get_user_data_dir();
+    }
+    if (!development_data_dir) {
+        development_data_dir =
+            g_build_filename(g_get_user_data_dir(), "fsearch-dev", NULL);
+    }
+    return development_data_dir;
+}
+
+const gchar *
+fsearch_file_utils_get_user_state_dir(void) {
+    if (!development_mode) {
+        return g_get_user_state_dir();
+    }
+    if (!development_state_dir) {
+        development_state_dir =
+            g_build_filename(g_get_user_state_dir(), "fsearch-dev", NULL);
+    }
+    return development_state_dir;
+}
+
 #if !defined(__MACH__)
 static void
 launch_uris_ready(GObject *source_object, GAsyncResult *result, gpointer user_data);
@@ -68,7 +117,7 @@ add_error_message(GString *error_messages, const char *error_message) {
 
 gchar *
 fsearch_file_utils_get_app_user_state_dir() {
-    const gchar *state_dir = g_get_user_state_dir();
+    const gchar *state_dir = fsearch_file_utils_get_user_state_dir();
     return g_build_filename(state_dir, data_folder_name, NULL);
 }
 
@@ -76,7 +125,7 @@ void
 fsearch_file_utils_init_data_dir_path(char *path, size_t len) {
     g_assert(path);
 
-    const gchar *xdg_data_dir = g_get_user_data_dir();
+    const gchar *xdg_data_dir = fsearch_file_utils_get_user_data_dir();
     snprintf(path, len, "%s/%s", xdg_data_dir, data_folder_name);
 }
 

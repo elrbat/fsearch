@@ -23,6 +23,7 @@
 #endif
 
 #include "fsearch_config.h"
+#include "fsearch_file_utils.h"
 
 #include "fsearch_database_exclude.h"
 #include "fsearch_database_exclude_manager.h"
@@ -230,7 +231,7 @@ void
 config_build_dir(char *path, size_t len) {
     g_assert(path);
 
-    const gchar *xdg_conf_dir = g_get_user_config_dir();
+    const gchar *xdg_conf_dir = fsearch_file_utils_get_user_config_dir();
     snprintf(path, len, "%s/%s", xdg_conf_dir, config_folder_name);
 }
 
@@ -238,7 +239,7 @@ static void
 config_build_path(char *path, size_t len) {
     g_assert(path);
 
-    const gchar *xdg_conf_dir = g_get_user_config_dir();
+    const gchar *xdg_conf_dir = fsearch_file_utils_get_user_config_dir();
     snprintf(path, len, "%s/%s/%s", xdg_conf_dir, config_folder_name, config_file_name);
 }
 

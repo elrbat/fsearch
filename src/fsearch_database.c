@@ -12,6 +12,7 @@
 #include "fsearch_database_index_store.h"
 #include "fsearch_database_info.h"
 #include "fsearch_database_rescan_manager.h"
+#include "fsearch_file_utils.h"
 #include "fsearch_database_search_info.h"
 #include "fsearch_database_work.h"
 #include "fsearch_query.h"
@@ -384,7 +385,7 @@ database_get_info(FsearchDatabase *self) {
 
 static GFile *
 database_get_file_default() {
-    return g_file_new_build_filename(g_get_user_data_dir(), "fsearch", "fsearch.db", NULL);
+    return g_file_new_build_filename(fsearch_file_utils_get_user_data_dir(), "fsearch", "fsearch.db", NULL);
 }
 
 static FsearchResult

@@ -1,5 +1,5 @@
 pkgname=fsearch-dev
-pkgver=0.4.2
+pkgver=0.4.3
 pkgrel=1
 pkgdesc='Side-by-side development build of FSearch with isolated settings and database'
 arch=('x86_64')
@@ -15,7 +15,7 @@ sha256sums=('SKIP')
 prepare() {
   cd "$srcdir/$pkgname"
   git checkout --detach "v${pkgver}"
-  grep -Fq 'isolate_development_xdg_directories' src/main.c
+  grep -Fq 'fsearch_file_utils_set_development_mode(true);' src/main.c
   grep -Fq 'g_cancellable_cancel' src/fsearch_result_view.c
 }
 
@@ -29,8 +29,9 @@ build() {
 
 check() {
   meson test -C "$srcdir/$pkgname/build" --print-errorlogs
-  grep -Fq 'g_build_filename(base, "fsearch-dev", NULL)' "$srcdir/$pkgname/src/main.c"
-  grep -Fq 'isolate_development_xdg_directories();' "$srcdir/$pkgname/src/main.c"
+  grep -Fq 'fsearch_file_utils_set_development_mode(true);' "$srcdir/$pkgname/src/main.c"
+  grep -Fq 'g_build_filename(g_get_user_data_dir(), "fsearch-dev", NULL)' "$srcdir/$pkgname/src/fsearch_file_utils.c"
+  grep -Fq 'g_build_filename(g_get_user_config_dir(), "fsearch-dev", NULL)' "$srcdir/$pkgname/src/fsearch_file_utils.c"
   grep -Fq 'fsearch_result_view_cancel_media_probes' "$srcdir/$pkgname/src/fsearch_window.c"
 }
 

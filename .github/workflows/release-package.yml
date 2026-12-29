@@ -18,7 +18,7 @@ jobs:
 
       - name: Verify tag and install Arch build dependencies
         run: |
-          test "$GITHUB_REF_NAME" = "v0.4.2"
+          test "$GITHUB_REF_NAME" = "v0.4.3"
           pacman -Syu --noconfirm
           pacman -S --noconfirm --needed base-devel git meson ninja gtk3 glib2 glib2-devel ffmpeg sqlite pcre2 icu gettext itstool appstream desktop-file-utils pkgconf dbus xorg-server-xvfb xorg-xauth xorg-xdpyinfo
 
@@ -30,7 +30,7 @@ jobs:
 
       - name: Install package and verify side-by-side runtime isolation
         run: |
-          pacman -U --noconfirm ./fsearch-dev-0.4.2-1-x86_64.pkg.tar.zst
+          pacman -U --noconfirm ./fsearch-dev-0.4.3-1-x86_64.pkg.tar.zst
           pacman -Q fsearch-dev
           test -x /usr/bin/fsearch-dev
           test -f /usr/share/applications/io.github.elrbat.FSearch.Development.desktop
@@ -78,5 +78,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: fsearch-dev-0.4.2-1-x86_64.pkg.tar.zst
+          files: fsearch-dev-0.4.3-1-x86_64.pkg.tar.zst
           fail_on_unmatched_files: true

@@ -1,6 +1,7 @@
 #define G_LOG_DOMAIN "fsearch-media-info"
 
 #include "fsearch_media_info.h"
+#include "fsearch_file_utils.h"
 
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -89,7 +90,7 @@ cache_init_body(void) {
         av_log_set_level(AV_LOG_QUIET);
         cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, cache_entry_free);
 
-        g_autofree char *dir = g_build_filename(g_get_user_data_dir(), "fsearch", NULL);
+        g_autofree char *dir = g_build_filename(fsearch_file_utils_get_user_data_dir(), "fsearch", NULL);
         g_mkdir_with_parents(dir, 0700);
         g_autofree char *db_path = g_build_filename(dir, "media_info.db", NULL);
 

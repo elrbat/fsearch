@@ -83,7 +83,7 @@
         <value key="Purism::form_factor">workstation</value>
     </custom>
     <releases>
-        <release date="2026-12-28" version="0.4.2">
+        <release date="2026-12-29" version="0.4.3">
             <description>
                 <ul>
                     <li>Keep the development application, settings and database isolated from the stable FSearch installation.</li>
